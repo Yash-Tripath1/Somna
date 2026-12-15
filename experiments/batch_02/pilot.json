@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "compatibility_seeds": [11, 23, 41],
+  "compatibility_commits": 60,
+  "fresh_seeds": [101, 137, 173, 211],
+  "commits": 80,
+  "variants": {"unique": 0.0, "mixed": 0.5, "canonical": 1.0},
+  "capacities": [0, 1, 4, 16],
+  "repeats": 3,
+  "order_seed": 7103,
+  "budget": null,
+  "policies": ["always", "never", "dependency", "stateful", "case_last_only", "historical_cache", "investigation"]
+}
