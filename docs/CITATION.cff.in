@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "Template only. Confirm authorship and release metadata before citation."
+title: Somna
+version: 0.1.0
+repository-code: https://github.com/Yash-Tripath1/Somna
+authors:
+  - family-names: "<confirm>"
+    given-names: "<confirm>"
