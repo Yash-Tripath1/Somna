@@ -1,0 +1,13 @@
+{
+  "schema": 3,
+  "keys": ["K0", "K1", "K1-AST"],
+  "policies": ["stateful", "bounded_cache", "historical_cache"],
+  "capacity": 16,
+  "rounds": 3,
+  "order_seed": 3401,
+  "budget": null,
+  "window": 150,
+  "sample": [1, 75, 150],
+  "max_blob_bytes": 524288,
+  "max_tree_bytes": 4194304
+}
