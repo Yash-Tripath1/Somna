@@ -22,6 +22,13 @@ def parser():
         prog="somna", description="Measure selective verification over Git histories."
     )
     commands = p.add_subparsers(dest="command", required=True)
+    memory = commands.add_parser(
+        "memory", help="run the frozen Batch 02 memory study from a checkout"
+    )
+    memory.add_argument(
+        "--inputs", type=Path, help="reuse frozen inputs.jsonl instead of rebuilding Git traces"
+    )
+    memory.add_argument("--out", type=Path, required=True)
     demo = commands.add_parser("demo", help="create an offline example repository and report")
     demo.add_argument("--out", type=Path, help="new directory (default: unique local directory)")
     for name, description in (
@@ -77,6 +84,13 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
+            case "memory":
+                from .memory_report import run_memory
+
+                m = run_memory(Path("experiments/batch_02"), args.inputs, args.out)
+                print("Audited", m["logical_hash"])
+                print("Report:", (args.out / "report.html").resolve())
+                return 0
             case "demo":
                 if args.out:
                     args.out.mkdir(parents=True)
@@ -130,13 +144,22 @@ def main(argv=None):
                 run(read_config(args.config), root)
             case "report" | "validate":
                 root = args.directory
-                m = validate(root)
+                memory_run = (root / "measurement.json").exists()
+                if memory_run:
+                    from .memory_report import validate_memory
+
+                    m = validate_memory(root)
+                else:
+                    m = validate(root)
                 if args.command == "validate":
                     print("Validated", m["logical_hash"])
                     return 0
                 if args.out:
                     with (root / "report.html").open("rb") as original, args.out.open("xb") as dest:
                         shutil.copyfileobj(original, dest)
+                if memory_run:
+                    print("Report:", (root / "report.html").resolve())
+                    return 0
         show(root)
         print(f'somna validate "{root.resolve()}"')
         return 0

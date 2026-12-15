@@ -2,7 +2,7 @@
 
 **When should a repository agent wake up?** Somna replays a Git history and measures how often a selective checker catches failures, how late it catches them, and what it spends along the way.
 
-Version 0.1.0 is a Python research tool with a synthetic pilot. It reads committed Git objects. It never needs to build a target project, run its tests, or contact a model.
+Somna 0.2.0 is a research candidate with two synthetic pilots. It reads committed Git objects. It never needs to build a target project, run its tests, or contact a model.
 
 ## Try it
 
@@ -20,6 +20,24 @@ The demo creates a 20-commit example and a standalone report at `somna-demo-loca
 
 For a full local repository, try `uv run somna replay --repo PATH --policy paths --limit 100`. This is **decision-only** by default. A run decision requests work, and the actual check count stays zero. Without a matching contract, dependency routing conservatively requests every incomplete snapshot. Shallow histories are rejected.
 
+## Batch 02 · What does an agent need to remember?
+
+**A JSON set of passing fingerprints matched the investigation policy on all 1,140 snapshots.** The 960 fresh snapshots include three paired presentations of the same four independent histories. With identical labels and file paths, changing serialization moved the benefit of history from zero to 131 avoided checks per 320 snapshots. An LRU cache with 16 entries retained 185 of 190 avoided checks across the fresh variants.
+
+Read the [findings](docs/batch_02_findings.md), [prospective protocol](docs/batch_02_protocol.md), [policy reduction](docs/policy_reduction.md) and [summary](experiments/batch_02/summary.csv).
+
+From the checkout root, run the paired study and its audit. The first command constructs temporary Git histories. Reuse its frozen inputs for a second independent timing run.
+
+```sh
+uv run somna memory --out results/memory
+uv run somna validate results/memory
+uv run somna memory --inputs results/memory/inputs.jsonl --out results/repeat
+uv run somna validate results/repeat
+uv run somna report results/memory --out results/memory.html
+```
+
+For a single policy, add `historical_cache`, `bounded_cache` or `case_last_only` to the policies list in a copy of the Batch 01 YAML. Set `cache_capacity: 16` for bounded retention (default 4). Local replay supports the same names and `--cache-capacity`. A checker is required to acquire evidence.
+
 ## Reproduce Batch 01
 
 ```sh
@@ -29,6 +47,8 @@ uv run somna report results/pilot
 ```
 
 Open `results/pilot/report.html` locally. Use `report results/pilot --out copy.html` to export a verified copy. The [protocol](docs/protocol.md) explains the decision logs, evidence boundaries, accounting and exclusions.
+
+Validation requires matching source. To validate a directory produced with the original Batch 01 release, use a separate checkout of [312b043](https://github.com/Yash-Tripath1/Somna/tree/312b0431ae58781a9066fdf541f0d82194fe1961) with its own locked environment. The 0.2.0 candidate reproduces the original logical hash when rerunning the unchanged Batch 01 plan.
 
 ### What we observed
 

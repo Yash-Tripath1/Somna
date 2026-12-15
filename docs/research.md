@@ -1,10 +1,10 @@
 # Research plan
 
-Only Batch 01 has run. Future protocols need to be frozen before collecting outcomes.
+Batch 01 and the paired memory experiment in Batch 02 have run. Freeze future protocols before collecting outcomes.
 
 ## 02 · Information and memory
 
-Start with a matched JSON cache storing the same past passes as investigation. Compare it with last-state JSON, no memory and structured cases on traces paired by seed. Vary the rate of exact content reversions, including zero. Hold information, checker, tuning and quotas constant. Measure case overhead, checkpoint bytes, onsets missed and delays. This separates a larger cache from the effect of case structure.
+The [memory pilot](batch_02_findings.md) found no decision difference between the pass set and investigation. Keep structured cases for attribution. Next, measure whether complete input states recur in one real repository with a reconstructable deterministic checker. Freeze the window and checker before observing recurrence. Compare last state, LRU 16 and the pass set on identical inputs.
 
 Then add observations in order from index, metadata, paths, text diffs, syntax and dependency graph through prior results and cases. At a fixed rule, vary features. At matched features, vary policies. Mark combinations requiring unavailable data as incompatible. Estimate feature extraction costs separately. Use disjoint tuning and evaluation histories and independent random repeats. Predefine meaningful margins and power by repository and seed before testing equivalence.
 

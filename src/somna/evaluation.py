@@ -52,7 +52,7 @@ def score(trace, name, rows, labels, observations):
         if outcome == "fail":
             seen_failure = True
     times = {}
-    for key in ("wall_ns", "cpu_ns"):
+    for key in ("wall_ns", "cpu_ns") if observations is not None else ():
         times["observe_" + key] = sum(t[key] for t in observations)
         for step in ("route", "check", "memory"):
             times[step + "_" + key] = sum(r[step][key] for r in rows)
