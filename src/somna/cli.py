@@ -1,0 +1,146 @@
+"""Command line entry point."""
+
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from subprocess import TimeoutExpired
+
+import yaml
+
+from .config import DEFAULT, read_config
+from .contract import observe
+from .policies import REGISTRY
+from .sources import history, read_inputs
+from .study import run, validate
+
+
+def parser():
+    p = argparse.ArgumentParser(
+        prog="somna", description="Measure selective verification over Git histories."
+    )
+    commands = p.add_subparsers(dest="command", required=True)
+    demo = commands.add_parser("demo", help="create an offline example repository and report")
+    demo.add_argument("--out", type=Path, help="new directory (default: unique local directory)")
+    for name, description in (
+        ("inspect", "describe the first-parent window"),
+        ("replay", "route a local history; no labels by default"),
+    ):
+        cmd = commands.add_parser(name, help=description)
+        cmd.add_argument("--repo", type=Path, required=True)
+        cmd.add_argument("--limit", type=int, default=100, help="most recent first-parent commits")
+        if name == "replay":
+            cmd.add_argument("--policy", choices=list(REGISTRY), required=True)
+            cmd.add_argument(
+                "--checker",
+                choices=["contract_consistency"],
+                help="opt into contract checks and exhaustive evaluation",
+            )
+            cmd.add_argument("--budget", type=int, help="per-policy check limit")
+            cmd.add_argument("--out", type=Path)
+    exp = commands.add_parser("experiment", help="run a paired synthetic study").add_subparsers(
+        dest="operation", required=True
+    )
+    cmd = exp.add_parser("run")
+    cmd.add_argument("config", type=Path)
+    cmd.add_argument("--out", required=True, type=Path)
+    for name, description in (
+        ("report", "show a verified report and optionally export its standalone HTML"),
+        ("validate", "reconstruct decisions, ledger and scores"),
+    ):
+        cmd = commands.add_parser(name, help=description)
+        cmd.add_argument("directory", type=Path)
+        if name == "report":
+            cmd.add_argument("--out", type=Path, help="copy to a new HTML file")
+    return p
+
+
+def show(root):
+    rows = json.loads((root / "summary.json").read_text())
+    print("Policy           Runs   Checks   Detected/eligible   Median delay")
+    for row in rows:
+        d = "NA" if row["eligible"] is None else f"{row['detected']}/{row['eligible']}"
+        wait = row["delay"] if row["delay"] is not None else "NA"
+        print(f"{row['policy']:<15} {row['runs']:>5} {row['checks']:>8} {d:>19} {wait:>14}")
+    print("Report:", (root / "report.html").resolve())
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        match args.command:
+            case "demo":
+                if args.out:
+                    args.out.mkdir(parents=True)
+                    base = args.out
+                else:
+                    base = Path(tempfile.mkdtemp(dir=".", prefix="somna-demo-"))
+                repo = base / "example-repo"
+                root = base / "pilot"
+                run({**DEFAULT, "seeds": [11], "commits": 20}, root, example=repo)
+                print(f'somna inspect --repo "{repo.resolve()}"')
+                print(
+                    f'somna replay --repo "{repo.resolve()}" --policy dependency --checker contract_consistency'
+                )
+            case "inspect":
+                trace = history(args.repo, limit=args.limit)
+                head = trace.events[-1]
+                o = observe(head, read_inputs(args.repo, head.snapshot))
+                print(
+                    json.dumps(
+                        dict(
+                            **trace.scope(),
+                            head_contract_complete=o.complete,
+                            unsupported="Only README.md somna-example and UTF-8 JSON modules are checked. Binary, symlink and malformed inputs cannot establish a pass. No builds or tests run.",
+                        ),
+                        indent=2,
+                    )
+                )
+                return 0
+            case "replay":
+                if args.budget is not None and not args.checker:
+                    raise ValueError("--budget requires a checker to settle charges")
+                if not args.checker:
+                    print("Decision only. No checks executed or labels inferred.")
+                root = args.out or Path(tempfile.mkdtemp(dir=".", prefix="somna-replay-")) / "run"
+                run(
+                    {
+                        **DEFAULT,
+                        "source": "local_git",
+                        "checker": args.checker,
+                        "seeds": [11],
+                        "commits": args.limit,
+                        "policies": [args.policy],
+                        "budget": {"unit": "check", "limit": args.budget},
+                    },
+                    root,
+                    repo=args.repo,
+                )
+            case "experiment":
+                root = args.out
+                run(read_config(args.config), root)
+            case "report" | "validate":
+                root = args.directory
+                m = validate(root)
+                if args.command == "validate":
+                    print("Validated", m["logical_hash"])
+                    return 0
+                if args.out:
+                    with (root / "report.html").open("rb") as original, args.out.open("xb") as dest:
+                        shutil.copyfileobj(original, dest)
+        show(root)
+        print(f'somna validate "{root.resolve()}"')
+        return 0
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        yaml.YAMLError,
+        TimeoutExpired,
+    ) as exc:
+        print(f"somna: {exc}", file=sys.stderr)
+        return 1

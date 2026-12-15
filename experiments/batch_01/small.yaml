@@ -1,0 +1,11 @@
+schema_version: 1
+source: synthetic_git
+seeds: [11, 23, 41]
+commits: 60
+modules: 8
+checker: contract_consistency
+policies: [always, never, random, periodic, paths, dependency, stateful, investigation]
+paths: [README.md, "modules/*.json"]
+random_probability: 0.25
+period: 4
+budget: {unit: check, limit: null}

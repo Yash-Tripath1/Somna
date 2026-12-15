@@ -1,0 +1,23 @@
+[project]
+name = "somna"
+version = "0.1.0"
+description = "Replay Git histories to measure selective verification"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6.0.2", "matplotlib>=3.9"]
+
+[project.scripts]
+somna = "somna.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.11"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
