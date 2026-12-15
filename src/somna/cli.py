@@ -22,6 +22,13 @@ def parser():
         prog="somna", description="Measure selective verification over Git histories."
     )
     commands = p.add_subparsers(dest="command", required=True)
+    entry = commands.add_parser(
+        "entry", help="run Batch 03 from a checkout, using only local Git objects"
+    )
+    source = entry.add_mutually_exclusive_group(required=True)
+    source.add_argument("--repo", type=Path, help="full clone containing the pinned history")
+    source.add_argument("--fixture", action="store_true", help="use the hand-labeled challenge")
+    entry.add_argument("--out", type=Path, required=True)
     memory = commands.add_parser(
         "memory", help="run the frozen Batch 02 memory study from a checkout"
     )
@@ -65,6 +72,9 @@ def parser():
     ):
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("directory", type=Path)
+        cmd.add_argument(
+            "--repo", type=Path, help="local clone for independent Batch 03 verification"
+        )
         if name == "report":
             cmd.add_argument("--out", type=Path, help="copy to a new HTML file")
     return p
@@ -84,6 +94,13 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
+            case "entry":
+                from .entry_report import run_entry
+
+                m = run_entry(args.repo, args.out)
+                print("Audited", m["logical_hash"])
+                print("Report:", (args.out / "report.html").resolve())
+                return 0
             case "memory":
                 from .memory_report import run_memory
 
@@ -146,9 +163,14 @@ def main(argv=None):
                 root = args.directory
                 memory_run = (root / "measurement.json").exists()
                 if memory_run:
-                    from .memory_report import validate_memory
+                    if (root / "source.json").exists():
+                        from .entry_report import validate_entry
 
-                    m = validate_memory(root)
+                        m = validate_entry(root, args.repo)
+                    else:
+                        from .memory_report import validate_memory
+
+                        m = validate_memory(root)
                 else:
                     m = validate(root)
                 if args.command == "validate":

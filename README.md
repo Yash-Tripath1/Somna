@@ -2,7 +2,7 @@
 
 **When should a repository agent wake up?** Somna replays a Git history and measures how often a selective checker catches failures, how late it catches them, and what it spends along the way.
 
-Somna 0.2.0 is a research candidate with two synthetic pilots. It reads committed Git objects. It never needs to build a target project, run its tests, or contact a model.
+Somna 0.3.0 is a research candidate with two synthetic pilots and one external feasibility study. It reads committed Git objects. It never needs to build a target project, run its tests, or contact a model.
 
 ## Try it
 
@@ -19,6 +19,33 @@ uv run somna replay --repo somna-demo-local/example-repo --policy dependency --l
 The demo creates a 20-commit example and a standalone report at `somna-demo-local/pilot/report.html`. Once dependencies are installed it runs offline. Omit `--out` for a unique demo directory. Each run requires a new destination.
 
 For a full local repository, try `uv run somna replay --repo PATH --policy paths --limit 100`. This is **decision-only** by default. A run decision requests work, and the actual check count stays zero. Without a matching contract, dependency routing conservatively requests every incomplete snapshot. Shallow histories are rejected.
+
+## Batch 03 · Evidence on a real history
+
+On 150 pinned commits of [pypa/build](https://github.com/pypa/build/tree/acd4701f6321b91023ed912f3719124413e0c376), the exact-input last-state policy ran 47 checks. Keeping the selected static script declaration and exact Python source reduced that to 25. Older history saved zero additional checks. All snapshots passed this narrow predicate, leaving failure recall undefined. See the [findings](docs/batch_03_findings.md), [protocol](docs/batch_03_protocol.md), [source manifest](experiments/batch_03/source.json) and [paired data](experiments/batch_03/paired.csv).
+
+Run from the checkout root with Git supporting `cat-file --batch-command`, a SHA-1 object store and CPython 3.11.9 for matching the recorded parser identity. Use fresh output paths. Once dependencies are installed, the controlled challenge runs offline.
+
+```sh
+uv sync --locked --python 3.11.9
+uv run somna entry --fixture --out results/challenge
+uv run somna validate results/challenge
+```
+
+Only the clone needs network access. The study pins its own history, independently of the clone's current branch tip.
+
+```sh
+git clone --no-checkout --single-branch --no-tags https://github.com/pypa/build.git results/build
+uv run somna entry --repo results/build --out results/a
+uv run somna entry --repo results/build --out results/b
+uv run somna validate results/a --repo results/build
+uv run somna validate results/b --repo results/build
+uv run somna report results/a --repo results/build --out results/study.html
+```
+
+Compare the logical hashes printed by validation. Open report.html offline. Validation rereads original Git objects and independently recomputes the reference, decisions, attributions and metrics. The selected target, parser and supported scope are deliberately fixed. Do not use this as a runtime test of arbitrary packages.
+
+Source hashes are revision-specific. Use [66bba99](https://github.com/Yash-Tripath1/Somna/tree/66bba996f948b50ef2fc11976aeb630779d0656d) to validate the archived 0.2.0 bundles. No prior configs, reference results or generator streams were changed.
 
 ## Batch 02 · What does an agent need to remember?
 

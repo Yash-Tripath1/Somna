@@ -1,14 +1,18 @@
 # Research plan
 
-Batch 01 and the paired memory experiment in Batch 02 have run. Freeze future protocols before collecting outcomes.
+Batch 01, the paired memory experiment and [Batch 03 external feasibility](batch_03_findings.md) have run. Freeze future protocols before collecting outcomes.
 
 ## 02 · Information and memory
 
-The [memory pilot](batch_02_findings.md) found no decision difference between the pass set and investigation. Keep structured cases for attribution. Next, measure whether complete input states recur in one real repository with a reconstructable deterministic checker. Freeze the window and checker before observing recurrence. Compare last state, LRU 16 and the pass set on identical inputs.
+The [memory pilot](batch_02_findings.md) found no decision difference between the pass set and investigation. Keep structured cases for attribution. The first external study found adjacent stability but no nonadjacent returns.
 
 Then add observations in order from index, metadata, paths, text diffs, syntax and dependency graph through prior results and cases. At a fixed rule, vary features. At matched features, vary policies. Mark combinations requiring unavailable data as incompatible. Estimate feature extraction costs separately. Use disjoint tuning and evaluation histories and independent random repeats. Predefine meaningful margins and power by repository and seed before testing equivalence.
 
-## 03 · Quotas
+## 03 · External feasibility
+
+Next, prospectively freeze a multi-target static task on an independent history. Compare per-target last state against a package-wide key and per-target history. Count novel returns, missed failures and end-to-end cost. Keep eligibility independent of failure frequency.
+
+## Deferred · Quotas
 
 Freeze the eligible snapshot count per trace before replay. Apply floor(fraction × count) at 1, 5, 10, 20, 35, 50, 75 and 100 percent. Use an uncapped always run for normalization. Never expose test cost or future outcomes. Report rejected requests, ordinal of exhaustion, late and missed episodes, and the complete cost breakdown.
 
