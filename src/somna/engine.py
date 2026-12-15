@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import asdict, replace
-from time import perf_counter_ns, process_time_ns
+from time import perf_counter_ns, process_time_ns, sleep
 from types import MappingProxyType
 
 from .contract import TARGET, VERSION
@@ -17,6 +17,18 @@ def clock():
 def elapsed(start):
     end = clock()
     return {"wall_ns": end[0] - start[0], "cpu_ns": end[1] - start[1]}
+
+
+def publish_checkpoint(tmp, path):
+    """Windows indexers may briefly hold an open handle across replacements."""
+    for attempt in range(7):
+        try:
+            tmp.replace(path)
+            return attempt
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 6:
+                raise
+            sleep(0.005 * 2**attempt)
 
 
 class Session:
@@ -149,8 +161,9 @@ class Session:
         if state_path and self.name in PERSISTENT:
             tmp = state_path.with_suffix(".tmp")
             written = save(tmp, self.checkpoint())
-            tmp.replace(state_path)
+            retries = publish_checkpoint(tmp, state_path)
         if profile is not None:
+            profile["retries"] = retries if written else 0
             profile["write"] = elapsed(writing) if written else {"wall_ns": 0, "cpu_ns": 0}
             profile["bytes"] = written  # save uses ASCII-escaped JSON and LF
         memory = elapsed(start)

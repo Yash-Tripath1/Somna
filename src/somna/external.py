@@ -85,7 +85,7 @@ def operational(repo, spec, plan, key, policy, synthetic, path):
     events = discover(repo, spec)
     state = session(spec, plan, key, policy)
     phases = {"discovery": elapsed(start)}
-    written = 0
+    written = retries = 0
     rows = []
     with reader(repo) as read:
         for e, tree in events:
@@ -97,6 +97,7 @@ def operational(repo, spec, plan, key, policy, synthetic, path):
             profile["key"] = elapsed(then)
             r = state.step(e, o, item, path, profile=profile)
             written += profile.pop("bytes")
+            retries += profile.pop("retries")
             for phase in ("route", "check"):
                 profile[phase] = r.pop(phase)
             r.pop("memory")
@@ -110,6 +111,7 @@ def operational(repo, spec, plan, key, policy, synthetic, path):
     phases["total"] = total
     return rows, dict(
         bytes_written=written,
+        retries=retries,
         state_bytes=path.stat().st_size if path.exists() else 0,
         **{f"{p}_{u}": v for p, t in phases.items() for u, v in t.items()},
     )
