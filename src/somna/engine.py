@@ -20,7 +20,7 @@ def elapsed(start):
 
 
 class Session:
-    def __init__(self, name, config, seed, trace):
+    def __init__(self, name, config, seed, trace, *, target=TARGET, version=VERSION):
         self.name = name
         self.trace = trace
         settings = MappingProxyType(
@@ -31,7 +31,8 @@ class Session:
             }
         )
         self.policy = REGISTRY[name](name, settings, digest(["policy", seed]))
-        self.identity = digest([name, config, seed, trace, TARGET, VERSION])
+        self.identity = digest([name, config, seed, trace, target, version])
+        self._target = target
         self.remaining = config["budget"]["limit"]
         self.last = None
         if name in CACHES:
@@ -44,7 +45,11 @@ class Session:
 
     def checkpoint(self):
         # JSON objects are sorted on disk. Use an explicit LRU-to-MRU sequence.
-        return {k: list(v) if k == "keys" else v for k, v in vars(self).items() if k != "policy"}
+        return {
+            k: list(v) if k == "keys" else v
+            for k, v in vars(self).items()
+            if k not in ("policy", "_target")
+        }
 
     def restore(self, path):
         data = json.loads(path.read_text(encoding="utf8"))
@@ -85,7 +90,7 @@ class Session:
             self.cases.append(
                 dict(
                     id=f"{self.trace}-C{len(self.cases) + 1}",
-                    target=TARGET,
+                    target=self._target,
                     last_verified=None,
                     history=[],
                 )
@@ -129,7 +134,7 @@ class Session:
         case = view.case
         if reserved:
             start = clock()
-            outcome = checker.check(event.snapshot, TARGET)
+            outcome = checker.check(event.snapshot, self._target)
             check = elapsed(start)
         start = clock()
         if outcome:
