@@ -46,6 +46,8 @@ def observe(event, files, previous=None, version=VERSION, target=TARGET):
     complete = False
     fingerprint = None
     try:
+        if target != TARGET:
+            raise ValueError("unsupported target")
         entry, _ = command(files)
         todo = [entry]
         while todo:

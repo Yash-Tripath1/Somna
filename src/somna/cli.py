@@ -39,6 +39,12 @@ def parser():
                 help="opt into contract checks and exhaustive evaluation",
             )
             cmd.add_argument("--budget", type=int, help="per-policy check limit")
+            cmd.add_argument(
+                "--cache-capacity",
+                type=int,
+                default=4,
+                help="passing keys retained by bounded_cache",
+            )
             cmd.add_argument("--out", type=Path)
     exp = commands.add_parser("experiment", help="run a paired synthetic study").add_subparsers(
         dest="operation", required=True
@@ -113,6 +119,7 @@ def main(argv=None):
                         "seeds": [11],
                         "commits": args.limit,
                         "policies": [args.policy],
+                        "cache_capacity": args.cache_capacity,
                         "budget": {"unit": "check", "limit": args.budget},
                     },
                     root,

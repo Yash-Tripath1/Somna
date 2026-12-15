@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 from .contract import TARGET, VERSION
 from .core import Decision, Evidence, Memory, digest, save
-from .policies import REGISTRY
+from .policies import CACHES, CASES, PERSISTENT, REGISTRY
 
 
 def clock():
@@ -34,24 +34,31 @@ class Session:
         self.identity = digest([name, config, seed, trace, TARGET, VERSION])
         self.remaining = config["budget"]["limit"]
         self.last = None
-        self.cases = []
+        if name in CACHES:
+            self.keys = {}
+            self.capacity = config.get("cache_capacity", 4) if name == "bounded_cache" else None
+        else:
+            self.cases = []
         self.cursor = 0
         self.snapshot = None
 
     def checkpoint(self):
-        return {k: v for k, v in vars(self).items() if k != "policy"}
+        # JSON objects are sorted on disk. Use an explicit LRU-to-MRU sequence.
+        return {k: list(v) if k == "keys" else v for k, v in vars(self).items() if k != "policy"}
 
     def restore(self, path):
         data = json.loads(path.read_text(encoding="utf8"))
         if data["identity"] != self.identity:
             raise ValueError("checkpoint belongs to another session")
         for key in self.checkpoint():
-            setattr(self, key, data[key])
+            setattr(self, key, dict.fromkeys(data[key]) if key == "keys" else data[key])
 
-    def view(self):
+    def view(self, key=None):
         def evidence(row):
             return Evidence(*(row[k] for k in ("ordinal", "fingerprint", "result", "digest")))
 
+        if self.name in CACHES:
+            return Memory(evidence(self.last) if self.last else None, cached_pass=key in self.keys)
         case = self.cases[-1] if self.cases and self.cases[-1]["status"] != "closed" else None
         return Memory(
             evidence(self.last) if self.last else None,
@@ -70,7 +77,9 @@ class Session:
             digest=outcome.digest,
         )
         self.last = item
-        if self.name != "investigation":
+        if self.name in CACHES and outcome.result == "pass" and o.complete and o.fingerprint:
+            self.touch(o.fingerprint)
+        if self.name not in CASES:
             return None
         if not self.cases or self.cases[-1]["status"] == "closed":
             self.cases.append(
@@ -88,7 +97,14 @@ class Session:
             case["last_verified"] = event.snapshot
         return case["id"]
 
-    def step(self, event, o, checker, state_path=None):
+    def touch(self, key):
+        if self.capacity is not None:
+            self.keys.pop(key, None)
+        self.keys[key] = None
+        if self.capacity is not None and len(self.keys) > self.capacity:
+            del self.keys[next(iter(self.keys))]
+
+    def step(self, event, o, checker, state_path=None, *, profile=None):
         start = clock()
         if (
             event.trace != self.trace
@@ -97,7 +113,7 @@ class Session:
             or (self.cursor and event.parent != self.snapshot)
         ):
             raise ValueError("out of sequence")
-        view = self.view()
+        view = self.view(o.fingerprint)
         decision = self.policy.decide(o, view, self.remaining)
         if not isinstance(decision, Decision) or decision.action not in ("run", "skip", "defer"):
             raise ValueError("invalid policy decision")
@@ -118,11 +134,20 @@ class Session:
         start = clock()
         if outcome:
             case = self.record(event, o, outcome)
+        elif decision.action == "skip" and self.name == "bounded_cache" and view.cached_pass:
+            self.touch(o.fingerprint)
         self.cursor, self.snapshot = event.ordinal, event.snapshot
-        if state_path and self.name in ("stateful", "investigation"):
+        if profile is not None:
+            profile["update"] = elapsed(start)
+            writing = clock()
+        written = 0
+        if state_path and self.name in PERSISTENT:
             tmp = state_path.with_suffix(".tmp")
-            save(tmp, self.checkpoint())
+            written = save(tmp, self.checkpoint())
             tmp.replace(state_path)
+        if profile is not None:
+            profile["write"] = elapsed(writing) if written else {"wall_ns": 0, "cpu_ns": 0}
+            profile["bytes"] = written  # save uses ASCII-escaped JSON and LF
         memory = elapsed(start)
         return dict(
             trace=event.trace,

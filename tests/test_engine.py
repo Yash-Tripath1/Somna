@@ -76,7 +76,10 @@ def test_prefix_invariance_and_independence(name):
     first, rows = run(name, prefix + (BAD, BAD))
     second, other = run(name, prefix + (GOOD, GOOD))
     assert logical(rows[:4]) == logical(other[:4])
-    assert first.cases is not second.cases
+    if hasattr(first, "cases"):
+        assert first.cases is not second.cases
+    else:
+        assert first.keys is not second.keys
     assert logical(rows) == logical(run(name, prefix + (BAD, BAD))[1])
 
 

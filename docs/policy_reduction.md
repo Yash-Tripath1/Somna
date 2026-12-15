@@ -1,0 +1,11 @@
+# Which memory is sufficient?
+
+For a single fixed target, deterministic checker version and common observation stream, project the investigation state to the last paid fingerprint and result plus the set of fingerprints in all paid passes. Preserve cursor, chain identity and remaining quota separately. This suffices to reproduce the action rule. It is not a minimality result.
+
+At the empty prefix neither side has evidence. Suppose the projection holds through event t. On the next event both request work for incomplete input, no last evidence or an unknown last result. Otherwise both skip on an exact last-key match, including an unchanged failure. On a different key both skip precisely when the last result passed and the new key has a prior pass. Scanning the cases and testing set membership answer the same existential question.
+
+With identical requests and quota both execute, skip or defer together. Skips and deferrals leave the projection unchanged. Executions see the same snapshot and checker. They replace the last pair with the same evidence, and add to the set only for a pass. Under this checker a pass requires complete inputs. Unknowns force a retry. Historical failures never authorize reuse, and returning to an old pass after failure still requires confirmation. Therefore the projection holds by induction. A checkpoint round-trip restores the same fields, including order for bounded retention. Changing target or version requires a new session.
+
+A key alone cannot name the supporting snapshot or reconstruct a case. The JSON set records membership. Investigation also retains evidence digests, attribution, open status and a timeline. The separate case-last control persists those records and ignores historical passes for decisions. Capacity zero reduces to the last-evidence rule. An LRU cache may evict an older pass, for example A-pass, B-pass, A with capacity one. Capacity excludes the last pair. Hits refresh existing entries but never fabricate paid evidence.
+
+The argument concerns identical actions, not soundness. Two policies can share a bad key. Batch 02 separately checks reuse against exhaustive results, including repeated fail confirmations, and tests input invalidation. The argument does not establish safe caching for flaky tests, mutable external state, multiple targets or model judgments.

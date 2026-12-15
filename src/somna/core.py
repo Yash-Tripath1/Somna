@@ -16,7 +16,7 @@ def digest(value):
 
 
 def save(path: Path, value):
-    path.write_text(
+    return path.write_text(
         json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n",
         encoding="utf8",
         newline="\n",
@@ -59,6 +59,7 @@ class Memory:
     last: Evidence | None = None
     history: tuple[Evidence, ...] = ()
     case: str | None = None
+    cached_pass: bool = False
 
 
 @dataclass(frozen=True)

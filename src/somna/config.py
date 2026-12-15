@@ -2,7 +2,7 @@ import math
 
 import yaml
 
-from .policies import REGISTRY
+from .policies import LEGACY, REGISTRY
 
 DEFAULT = dict(
     schema_version=1,
@@ -11,7 +11,7 @@ DEFAULT = dict(
     commits=60,
     modules=8,
     checker="contract_consistency",
-    policies=list(REGISTRY),
+    policies=list(LEGACY),
     paths=["README.md", "modules/*.json"],
     random_probability=0.25,
     period=4,
@@ -20,8 +20,11 @@ DEFAULT = dict(
 
 
 def validate_config(c):
-    if not isinstance(c, dict) or set(c) != set(DEFAULT):
+    if not isinstance(c, dict) or set(c) - {"cache_capacity"} != set(DEFAULT):
         raise ValueError("Expected configuration keys: " + ", ".join(DEFAULT))
+    capacity = c.get("cache_capacity", 4)
+    if type(capacity) is not int or capacity < 0:
+        raise ValueError("cache_capacity must be a nonnegative integer")
     if (
         type(c["schema_version"]) is not int
         or c["schema_version"] != 1

@@ -16,6 +16,7 @@ from .contract import TARGET, VERSION, ContractChecker, observe
 from .core import Event, Observation, Outcome, canonical, digest, save
 from .engine import Session, clock, elapsed
 from .evaluation import score, summarize
+from .policies import PERSISTENT
 from .sources import generate, history, read_inputs
 
 TIMERS = ("route", "check", "memory")
@@ -184,16 +185,14 @@ def evaluate(config, scopes, events, decisions, refs, root):
                         )
                 if r["outcome"]:
                     require(r["outcome"] == truth[i]["outcome"], "inconsistent paid outcome")
-            if name in ("stateful", "investigation"):
+            if name in PERSISTENT:
                 state = json.loads((root / f"state/{trace}-{name}.json").read_text(encoding="utf8"))
                 require(session.checkpoint() == state, "state mismatch")
             result, episodes = score(
                 trace, name, rows, labels if checked else None, [b["timing"] for b in batch]
             )
             result["state_bytes"] = (
-                (root / f"state/{trace}-{name}.json").stat().st_size
-                if name in ("stateful", "investigation")
-                else 0
+                (root / f"state/{trace}-{name}.json").stat().st_size if name in PERSISTENT else 0
             )
             metrics.append(result)
             spans.extend(episodes)

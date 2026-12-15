@@ -36,7 +36,7 @@ class Rule:
                 return choose(o.ordinal == 1 or hit, "initial" if o.ordinal == 1 else "path-filter")
             case "dependency":
                 return choose(o.affected, "closure" if o.complete else "incomplete")
-            case "stateful" | "investigation":
+            case "stateful" | "investigation" | "case_last_only":
                 if not o.complete or not o.fingerprint:
                     return choose(True, "incomplete")
                 if not memory.last or memory.last.result == "unknown":
@@ -53,10 +53,34 @@ class Rule:
                 raise ValueError("unknown rule")
 
 
+class PassCache:
+    """Only the current lookup and last paid evidence are visible."""
+
+    def __init__(self, name, config, seed):
+        pass
+
+    def decide(self, observation, memory, budget):
+        if not observation.complete or not observation.fingerprint:
+            return choose(True, "incomplete")
+        last = memory.last
+        if last is None or last.result == "unknown":
+            return choose(True, "unverified")
+        if observation.fingerprint == last.fingerprint:
+            return Decision("skip", "unchanged", last.digest)
+        if last.result == "pass" and memory.cached_pass:
+            return Decision("skip", "historical-pass", observation.fingerprint)
+        return choose(True, "changed")
+
+
 REGISTRY = dict.fromkeys(
     ("always", "never", "random", "periodic", "paths", "dependency", "stateful", "investigation"),
     Rule,
 )
+LEGACY = tuple(REGISTRY)
+CACHES = {"historical_cache", "bounded_cache"}
+CASES = {"investigation", "case_last_only"}
+PERSISTENT = CASES | CACHES | {"stateful"}
+REGISTRY.update(historical_cache=PassCache, bounded_cache=PassCache, case_last_only=Rule)
 
 
 def register(name, factory):
