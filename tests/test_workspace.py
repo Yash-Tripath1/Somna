@@ -61,13 +61,29 @@ def test_disk_mode(repo, tmp_path):
     )
 
 
-def test_never_follow_link(repo, tmp_path):
+def test_never_follow_link(repo, tmp_path, monkeypatch):
     outside = tmp_path / "private.py"
     outside.write_text("def broken(")
     try:
         (repo / "alias.py").symlink_to(outside)
     except OSError:
-        pytest.skip("requires permission to create symlinks")
+        # Windows may deny symlink creation. Exercise its reparse point path instead.
+        import stat
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        alias = repo / "alias.py"
+        alias.write_text("def broken(")
+        original = Path.lstat
+
+        def inspect(path):
+            if path == alias:
+                return SimpleNamespace(
+                    st_mode=stat.S_IFREG, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT
+                )
+            return original(path)
+
+        monkeypatch.setattr(Path, "lstat", inspect)
     report = scan(repo, state_dir=tmp_path, worktree=True)
     assert report["issues"][0][2] == "unsupported"
 

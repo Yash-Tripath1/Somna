@@ -1,6 +1,6 @@
 # A local check before handing off work
 
-Somna reads a committed snapshot, reports what changed since its previous scan and saves parsed results outside the checked repository by default. No model, account or network is required. The portable edition includes check and watch. The full CLI also supports [user-recorded evidence](local_evidence.md) and history replay.
+Somna reads a committed snapshot or working files, reports what changed since its previous scan and saves parsed results outside the checked repository by default. No model, account or network is required for scanning. The portable edition includes check, watch, plan and run. The full CLI also supports [user-recorded evidence](local_evidence.md) and history replay.
 
 Use Python 3.11+ and Git with a local SHA-1 repository. From a source checkout run `python tools/portable.py somna.pyz` once. From the folder containing the portable file, try the following with your own repository path.
 
@@ -13,6 +13,9 @@ python somna.pyz watch --repo PATH --interval 10
 Run check again after committing. A second scan at the same revision compares that revision with itself. Request a packet on the first scan of a change to preserve the transition. Use a fresh packet filename. Watch runs in the foreground, checks the initial HEAD and rescans when the polled commit changes. Stop with Ctrl+C. It can skip intermediate commits and it never stages, commits or repairs files.
 
 ## Controls
+
+- Add --worktree to check or watch for on-disk edits, including staged files as currently saved, deletions and nonignored untracked files. This has its own cache. A staged version superseded by an unstaged edit is invisible. Use a repository with at least one commit. Do not combine with --rev.
+- Worktree watch polls periodically, hashes selected files each time and prints changes. It retries transient scan errors. A poll can miss short-lived edits, and a filesystem scan is not atomic. Named [responsibilities](responsibilities.md) appear automatically when the repository has somna.toml. Watch never launches a test. Scanning a narrow scope still checks the project-wide plan.
 
 - Omit --repo to scan the Git repository containing the current directory. Paths in the report and --scope are relative to the repository root. Use the same directory and scope to continue a session.
 - Repeat --scope for a literal file or directory, for example `--scope src --scope docs --scope pyproject.toml`. Selecting nothing scans the whole committed tree. An explicitly selected path without supported files triggers a scope warning.

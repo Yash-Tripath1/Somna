@@ -5,6 +5,7 @@ import json
 import time
 from pathlib import Path
 
+from . import tasks, workspace
 from .monitor import resolve, scan
 
 LIMITS = (
@@ -14,6 +15,7 @@ LIMITS = (
 
 
 def add_commands(commands):
+    tasks.add_commands(commands)
     for name, summary in [
         ("check", "check committed or working files and explain changes"),
         ("watch", "monitor commits or working files until interrupted"),
@@ -78,7 +80,11 @@ def packet(r):
         "",
         summary(r),
         "",
-        "Scope " + (", ".join(f"\x60{literal(p)}\x60" for p in r["scopes"]) or "all tracked paths"),
+        "Scope "
+        + (
+            ", ".join(f"\x60{literal(p)}\x60" for p in r["scopes"])
+            or ("visible working files" if r["worktree"] else "all tracked paths")
+        ),
         "",
         LIMITS,
         "",
@@ -104,6 +110,12 @@ def packet(r):
             ]
         )
         lines.extend(f"- \x60{issue(item)}\x60" for item in r["cleared"])
+    if r.get("responsibilities"):
+        lines.extend(["", "## Local responsibilities", ""])
+        for task in r["responsibilities"]:
+            lines.append(f"- {task['name']}  {task['status']}")
+    if r.get("plan_error"):
+        lines.append("Unable to read responsibility state. Review somna.toml and local cache.")
     lines.extend(["", "## Changes since the previous scan", ""])
     if not r["baseline"]:
         lines.append("First scan establishes the comparison point.")
@@ -146,27 +158,70 @@ def emit(r, as_json):
         print("  " + issue(item))
     if len(r["issues"]) > 15:
         print("  Use --json or check --packet for all findings.")
+    for task in r.get("responsibilities", []):
+        print(" ", task["name"], task["status"])
+    if r.get("plan_error"):
+        print("  Cannot plan", literal(r["plan_error"]))
     print(LIMITS, flush=True)
 
 
+def inspect(args):
+    result = scan(
+        args.repo,
+        getattr(args, "rev", "HEAD"),
+        args.scope,
+        args.state_dir,
+        getattr(args, "full", False),
+        worktree=args.worktree,
+    )
+    if args.worktree:
+        root = workspace.root(args.repo)
+        if (root / tasks.CONFIG).exists():
+            try:
+                result["responsibilities"] = [
+                    tasks.public(r) for r in tasks.plan(root, args.state_dir)
+                ]
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                result["plan_error"] = str(exc)
+    return result
+
+
 def execute(args):
+    if args.command in ("plan", "run"):
+        return tasks.execute(args)
     if args.command == "check":
         if args.packet and args.packet.exists():
             raise ValueError("packet destination already exists")
-        result = scan(
-            args.repo, args.rev, args.scope, args.state_dir, args.full, worktree=args.worktree
-        )
+        result = inspect(args)
         if args.packet:
             with args.packet.open("x", encoding="utf8", newline="\n") as f:
                 f.write(packet(result))
         emit(result, args.json)
-        return 2 if result["issues"] else 0
+        return 2 if result["issues"] or result.get("plan_error") else 0
     last = None
     try:
         while True:
             if args.worktree:
-                result = scan(args.repo, "HEAD", args.scope, args.state_dir, worktree=True)
-                signature = (result["commit"], result["evidence"])
+                try:
+                    result = inspect(args)
+                except (OSError, ValueError) as exc:
+                    signature = ("error", str(exc))
+                    if last != signature:
+                        print(
+                            json.dumps({"error": str(exc)})
+                            if args.json
+                            else "Scan failed, retrying. " + literal(str(exc)),
+                            flush=True,
+                        )
+                        last = signature
+                    time.sleep(args.interval)
+                    continue
+                signature = (
+                    result["commit"],
+                    result["evidence"],
+                    result.get("responsibilities"),
+                    result.get("plan_error"),
+                )
                 if last != signature:
                     emit(result, args.json)
                     last = signature

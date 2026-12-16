@@ -62,6 +62,8 @@ def snapshot(repo, scopes, kinds=None):
         if not name or name.endswith(b"/"):
             continue
         path = name.decode("utf8", "surrogateescape")
+        if not kinds and not included(path, scopes):
+            continue
         info = inspect_path(repo, path)
         if info is None:
             continue

@@ -1,0 +1,56 @@
+# Local responsibilities
+
+A responsibility names a verification command and the working files it depends on. The scanner and watcher list these tasks without executing them. Running tests is a separate, explicit action. Use a trusted repository and Python environment.
+
+## Define a project
+
+Create somna.toml in the Git root. For a project with src, tests and pyproject.toml a minimal configuration is
+
+```toml
+[responsibilities.unit]
+runner = "pytest"
+targets = ["tests"]
+inputs = ["src", "pyproject.toml"]
+timeout = 300
+
+[responsibilities.lint]
+runner = "ruff"
+targets = ["src", "tests"]
+inputs = ["pyproject.toml"]
+```
+
+Use runner = "unittest" and one test directory for Python's unittest discovery. Install pytest or Ruff in the active Python environment if selected. The portable scanner uses the interpreter that launched it. See [Somna's own configuration](../somna.toml).
+
+Use lowercase names beginning with a letter. Targets and inputs are literal repository-relative files or directory trees with forward slashes. Targets always contribute to the fingerprint. Include shared test fixtures, relevant configuration and lockfiles. There are no shell commands, globs or extra arguments in the configuration. The optional timeout is in seconds, from 1 to 3600.
+
+## Everyday use
+
+```sh
+somna plan
+somna run unit
+somna run --all
+somna watch --worktree
+```
+
+Use the names in your configuration. Somna itself uses scanner, lint and suite. The portable equivalent is `python somna.pyz plan`. Use --repo to select the project and --state-dir to isolate sessions. The same state directory must be used across plan, run and worktree checks. The default is outside the repository. Keep custom state and packets outside the tracked input trees. Stop the watcher with Ctrl+C.
+
+Plan previews the commands. Run requires one or more names or --all. A matching pass is reused unless you specify --force. A fresh run checks the declared files again on completion. A failure cannot authorize reuse. If interrupted, the new attempt supersedes any previous pass. The last 4096 bytes of merged runner output appear in the run report. That output can contain confidential information. The cache stores status, time, file metadata and hashes. It omits the runner log.
+
+| State | Meaning |
+|---|---|
+| new | No previous attempt |
+| stale | Files, configuration or runner identity changed |
+| passed | The last invocation succeeded with matching observed inputs |
+| failed | Nonzero runner exit |
+| timeout or incomplete | Runner exceeded its time limit or was interrupted |
+| blocked | Missing inputs, unavailable runner or unsupported files |
+| unstable | Inputs changed during the run or could not be confirmed afterward |
+| unconfirmed | unittest returned success without a positive test count in its output tail |
+
+Plan and run exit 0 when all selected responsibilities have matching passes, 2 when work remains and 1 for processing errors. Usage errors also exit 2. Check evaluates scanner findings and configuration errors separately. Pending tasks appear as context and do not change a clean check's exit code. Use --json for file lists, runner commands, status and timestamps.
+
+## Limits of evidence
+
+An unchanged input fingerprint can miss undeclared dependencies, ignored files, environment variables, dependency drift, external services, transient changes and flaky tests. It includes the normalized task definition, Python executable and version, platform family, runner version, file paths, modes and content hashes. It excludes ignored untracked files. Unreadable or oversized inputs prevent verification. Up to 64 MiB of selected files are hashed per planning pass. Symlinks and Windows reparse points are unsupported.
+
+Monitoring rereads files, even when parsing is skipped. For inexpensive checks the monitoring cost can outweigh the saved execution. Run the full suite with --force before release. Run is not a sandbox. Timeouts apply to the direct process and may leave descendants. Do not run untrusted test code.

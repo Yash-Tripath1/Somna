@@ -1,6 +1,6 @@
 # Somna
 
-**Which committed files need another check?** Somna 0.5.0 checks Python syntax, TOML and simple relative Markdown links locally. It reuses unchanged parser results and checks link targets on every scan. It can watch for commits and produce a Markdown investigation packet.
+**Which checks need another run?** Somna 0.6.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Check a repository
 
@@ -8,12 +8,26 @@ From this checkout with Python 3.11+ and Git, build a portable scanner using onl
 
 ```sh
 python tools/portable.py somna.pyz
-python somna.pyz check --repo PATH
-python somna.pyz check --repo PATH --packet investigation.md
-python somna.pyz watch --repo PATH
+python somna.pyz check --repo PATH --worktree
+python somna.pyz check --repo PATH --worktree --packet investigation.md
+python somna.pyz watch --repo PATH --worktree
 ```
 
-Use `uv run somna` in place of `python somna.pyz` for the full CLI. The scanner reads committed snapshots only. Local edits are invisible. No project code runs. See the [scanner guide](docs/scanner.md) and [real-world trial](trials/workflow/README.md) with a [real incident packet](trials/workflow/investigation.md).
+Omit --worktree for committed snapshots. Check and watch never run project tests. See the [scanner guide](docs/scanner.md) and [real-world trial](trials/workflow/README.md) with a [real incident packet](trials/workflow/investigation.md).
+
+## Use Somna on Somna
+
+From a trusted checkout, try our [three responsibilities](somna.toml). Plan reads the files and shows the commands. Run executes selected tasks from the project root. It reuses prior passes when their declared inputs and runner identity match.
+
+```sh
+uv sync --locked
+uv run somna plan
+uv run somna run scanner lint
+uv run somna run suite --force
+uv run somna check --worktree
+```
+
+Use `uv run somna run --all` to run all outstanding tasks. To configure pytest, unittest or Ruff on another project, see [the responsibilities guide](docs/responsibilities.md). Tests can execute arbitrary project code. Run them only in a trusted checkout.
 
 ## Findings and tools
 

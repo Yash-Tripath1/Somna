@@ -1,4 +1,4 @@
-"""Build the dependency-free check/watch edition using only Python."""
+"""Build the check, watch, plan and run edition using only Python."""
 
 import sys
 import zipfile
@@ -14,6 +14,8 @@ p = argparse.ArgumentParser(prog="somna",description="Somna portable checks")
 add_commands(p.add_subparsers(dest="command",required=True))
 try:
     sys.exit(execute(p.parse_args()))
+except KeyboardInterrupt:
+    sys.exit(130)
 except (OSError, ValueError, KeyError, IndexError, TypeError, TimeoutExpired) as exc:
     print(f"somna: {exc}",file=sys.stderr)
     sys.exit(1)
@@ -26,7 +28,16 @@ def build(output):
 
     with zipfile.ZipFile(output, "x") as z:
         put("__main__.py", ENTRY)
-        for mod in ("__init__", "core", "sources", "checks", "monitor", "check_cli", "workspace"):
+        for mod in (
+            "__init__",
+            "core",
+            "sources",
+            "checks",
+            "monitor",
+            "check_cli",
+            "workspace",
+            "tasks",
+        ):
             put(f"somna/{mod}.py", (SOURCE / f"{mod}.py").read_text(encoding="utf8"))
 
 

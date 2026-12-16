@@ -104,7 +104,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
-            case "check" | "watch":
+            case "check" | "watch" | "plan" | "run":
                 from .check_cli import execute
 
                 return execute(args)
@@ -219,6 +219,8 @@ def main(argv=None):
         show(root)
         print(f'somna validate "{root.resolve()}"')
         return 0
+    except KeyboardInterrupt:
+        return 130
     except (
         OSError,
         ValueError,
