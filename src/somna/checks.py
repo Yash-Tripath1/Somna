@@ -14,7 +14,7 @@ FENCE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})")
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
-def links(path, text):
+def links(path, text, labels):
     """Simple inline links only. Ignore anchors, sites, images and code examples."""
     fence = ""
     for n, line in enumerate(text.splitlines(), 1):
@@ -28,6 +28,10 @@ def links(path, text):
             continue
         if line.startswith(("    ", "\t")):
             continue
+        label = re.fullmatch(r" {0,3}\(([a-zA-Z0-9_/.-]+)\)=\s*", line)
+        if label:
+            labels.append(label[1])
+            continue
         line = re.sub(r"\x60[^\x60]*\x60", "", line)
         for match in INLINE.finditer(line):
             target = re.split(r"[?#]", match[1].strip("<>"), maxsplit=1)[0]
@@ -36,11 +40,11 @@ def links(path, text):
             target = unquote(target)
             if "\\" in target or target.startswith("/") or "\0" in target:
                 continue
-            yield [n, posixpath.normpath(posixpath.join(posixpath.dirname(path), target))]
+            yield [n, posixpath.normpath(posixpath.join(posixpath.dirname(path), target)), target]
 
 
 def parse(path, kind, raw):
-    result = {"links": [], "issues": []}
+    result = {"links": [], "issues": [], "labels": []}
     if raw is None:
         result["issues"].append(["unsupported", 0, "not a regular file or exceeds 1 MiB"])
         return result
@@ -52,7 +56,7 @@ def parse(path, kind, raw):
         elif kind == "TOML":
             tomllib.loads(raw.decode("utf8"))
         else:
-            result["links"] = list(links(path, raw.decode("utf8")))
+            result["links"] = list(links(path, raw.decode("utf8"), result["labels"]))
     except SyntaxError as exc:
         result["issues"].append(["syntax", exc.lineno or 0, "Python compilation failed"])
     except tomllib.TOMLDecodeError as exc:

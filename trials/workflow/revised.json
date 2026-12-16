@@ -1,0 +1,104 @@
+[
+  {
+    "project": "pypa/pipx",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 97,
+      "full": 2010,
+      "links": 0,
+      "reused": 1913
+    },
+    "seconds": {
+      "full": 10.9085,
+      "fast": 5.1285
+    },
+    "median_saved_ms": 204.04,
+    "faster": 30,
+    "first": [
+      [
+        "README.md",
+        0,
+        "empty",
+        "no supported files in this scope"
+      ]
+    ],
+    "last": [
+      [
+        "README.md",
+        0,
+        "empty",
+        "no supported files in this scope"
+      ]
+    ],
+    "new": 0,
+    "cleared": 0,
+    "target_only": 0
+  },
+  {
+    "project": "psf/black",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 111,
+      "full": 2190,
+      "links": 1890,
+      "reused": 2079
+    },
+    "seconds": {
+      "fast": 5.6081,
+      "full": 9.0545
+    },
+    "median_saved_ms": 115.377,
+    "faster": 30,
+    "first": [],
+    "last": [],
+    "new": 0,
+    "cleared": 0,
+    "target_only": 0
+  },
+  {
+    "project": "pypa/build",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 40,
+      "full": 420,
+      "links": 0,
+      "reused": 380
+    },
+    "seconds": {
+      "full": 5.7321,
+      "fast": 4.5331
+    },
+    "median_saved_ms": 35.758,
+    "faster": 23,
+    "first": [],
+    "last": [],
+    "new": 0,
+    "cleared": 0,
+    "target_only": 0
+  },
+  {
+    "project": "mkdocs/mkdocs",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 129,
+      "full": 3000,
+      "links": 2289,
+      "reused": 2871
+    },
+    "seconds": {
+      "fast": 5.0466,
+      "full": 9.8257
+    },
+    "median_saved_ms": 149.973,
+    "faster": 30,
+    "first": [],
+    "last": [],
+    "new": 0,
+    "cleared": 0,
+    "target_only": 0
+  }
+]

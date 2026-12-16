@@ -1,8 +1,19 @@
 # Somna
 
-**When should a repository agent wake up?** Somna replays a Git history and measures how often a selective checker catches failures, how late it catches them, and what it spends along the way.
+**Which committed files need another check?** Somna 0.5.0 checks Python syntax, TOML and simple relative Markdown links locally. It reuses unchanged parser results and checks link targets on every scan. It can watch for commits and produce a Markdown investigation packet.
 
-Somna 0.4.0 is a research candidate with a local evidence tool and a completed comparison across three external Python histories. It reads committed Git objects without building the target, running its tests or contacting a model.
+## Check a repository
+
+From this checkout with Python 3.11+ and Git, build a portable scanner using only the standard library. Replace PATH with a repository directory.
+
+```sh
+python tools/portable.py somna.pyz
+python somna.pyz check --repo PATH
+python somna.pyz check --repo PATH --packet investigation.md
+python somna.pyz watch --repo PATH
+```
+
+Use `uv run somna` in place of `python somna.pyz` for the full CLI. The scanner reads committed snapshots only. Local edits are invisible. No project code runs. See the [scanner guide](docs/scanner.md) and [real-world trial](trials/workflow/README.md) with a [real incident packet](trials/workflow/investigation.md).
 
 ## Findings and tools
 

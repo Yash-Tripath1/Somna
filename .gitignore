@@ -13,3 +13,4 @@ somna-replay-*/
 .mpl/
 .coverage
 .DS_Store
+somna.pyz

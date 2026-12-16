@@ -6,7 +6,6 @@ import time
 from pathlib import Path
 
 from .monitor import resolve, scan
-from .receipts import write_new
 
 LIMITS = (
     "Committed Git files only. Python compilation, TOML parsing and simple relative "
@@ -54,9 +53,12 @@ def issue(item):
 
 
 def summary(r):
+    def counted(n, word):
+        return f"{n} {word}" + ("" if n == 1 else "s")
+
     return (
-        f"{r['files']} files, {len(r['parsed'])} parsed, {len(r['reused'])} reused, "
-        f"{r['links']} links checked, {len(r['issues'])} to review"
+        f"{counted(r['files'], 'file')}, {len(r['parsed'])} parsed, {len(r['reused'])} reused, "
+        f"{counted(r['links'], 'link')} ({r['label_matches']} via labels), {len(r['issues'])} to review"
     )
 
 
@@ -81,6 +83,8 @@ def packet(r):
     for item in r["issues"]:
         status = "first seen" if tuple(item) in added else "still present"
         lines.append(f"- {status}  \x60{issue(item)}\x60")
+        if item[2] == "missing-link" and item[0] in r["reused"]:
+            lines.append("  The source was unchanged. Its target did not resolve in this snapshot.")
     if not r["issues"]:
         lines.append("No findings in the selected checks.")
     if r["cleared"]:
@@ -145,7 +149,8 @@ def execute(args):
             raise ValueError("packet destination already exists")
         result = scan(args.repo, args.rev, args.scope, args.state_dir, args.full)
         if args.packet:
-            write_new(args.packet, packet(result))
+            with args.packet.open("x", encoding="utf8", newline="\n") as f:
+                f.write(packet(result))
         emit(result, args.json)
         return 2 if result["issues"] else 0
     last = None

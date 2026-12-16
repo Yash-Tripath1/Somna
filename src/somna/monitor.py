@@ -6,16 +6,38 @@ import os
 import platform
 import re
 import tempfile
+from collections import Counter
 from pathlib import Path, PurePosixPath
 
 from .checks import KINDS, parse
 from .core import canonical, digest
 from .sources import git
-from .study import require
 
-VERSION = "check/1"
+VERSION = "check/2"
 LIMIT = 1 << 20
 MAX_STATE = 32 << 20
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def difference(items, previous):
+    """Match duplicate links by file and destination, ignoring line shifts."""
+
+    def key(item):
+        path, line, code, detail = item
+        return (path, None if code == "missing-link" else line, code, detail)
+
+    available = Counter(map(key, previous))
+    result = []
+    for item in items:
+        if available[key(item)]:
+            available[key(item)] -= 1
+        else:
+            result.append(tuple(item))
+    return sorted(result)
 
 
 def resolve(repo, rev):
@@ -152,14 +174,19 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False):
                 break
             present.add(path)
     problems = []
+    labels = Counter(label for entry in entries.values() for label in entry["labels"])
     link_count = 0
+    label_count = 0
     for path, entry in sorted(entries.items()):
         for code, line, detail in entry["issues"]:
             problems.append([path, line, code, detail])
-        for line, target in entry["links"]:
+        for line, target, original in entry["links"]:
             link_count += 1
             if target not in present:
-                problems.append([path, line, "missing-link", target])
+                if labels[original] == 1:
+                    label_count += 1
+                else:
+                    problems.append([path, line, "missing-link", target])
     if not entries:
         problems.append([".", 0, "empty", "no supported files selected"])
     else:
@@ -167,8 +194,6 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False):
             if not any(p == scope or p.startswith(scope + "/") for p in entries):
                 problems.append([scope, 0, "empty", "no supported files in this scope"])
     prior_problems = old["problems"] if old else []
-    now = {tuple(p) for p in problems}
-    then = {tuple(p) for p in prior_problems}
     body = dict(commit=commit, identity=identity, engine=engine, entries=entries, problems=problems)
     persist(state_path, body)
     return dict(
@@ -178,13 +203,14 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False):
         scopes=scopes,
         files=len(entries),
         links=link_count,
+        label_matches=label_count,
         parsed=parsed,
         reused=reused,
         changed=changed,
         removed=sorted(previous.keys() - entries.keys()),
         issues=problems,
-        added=sorted(now - then),
-        cleared=sorted(then - now),
+        added=difference(problems, prior_problems),
+        cleared=difference(prior_problems, problems),
         evidence=digest([entries, problems]),
         state=str(state_path),
     )

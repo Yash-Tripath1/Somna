@@ -1,0 +1,538 @@
+[
+  {
+    "project": "pypa/pipx",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 97,
+      "full": 2010,
+      "links": 0,
+      "reused": 1913
+    },
+    "seconds": {
+      "full": 176.4451,
+      "fast": 9.7652
+    },
+    "median_saved_ms": 557.147,
+    "faster": 29,
+    "first": [
+      [
+        "README.md",
+        0,
+        "empty",
+        "no supported files in this scope"
+      ]
+    ],
+    "last": [
+      [
+        "README.md",
+        0,
+        "empty",
+        "no supported files in this scope"
+      ]
+    ],
+    "new": 0,
+    "cleared": 0,
+    "target_only": 0
+  },
+  {
+    "project": "psf/black",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 111,
+      "full": 2190,
+      "links": 1890,
+      "reused": 2079
+    },
+    "seconds": {
+      "fast": 6.1625,
+      "full": 9.6162
+    },
+    "median_saved_ms": 122.1,
+    "faster": 29,
+    "first": [
+      [
+        "docs/contributing/release_process.md",
+        16,
+        "missing-link",
+        "docs/contributing/labels/stability-policy"
+      ],
+      [
+        "docs/contributing/release_process.md",
+        202,
+        "missing-link",
+        "docs/contributing/labels/mypyc-support"
+      ],
+      [
+        "docs/contributing/the_basics.md",
+        72,
+        "missing-link",
+        "docs/contributing/labels/stability-policy"
+      ],
+      [
+        "docs/faq.md",
+        68,
+        "missing-link",
+        "docs/labels/why-pycodestyle-warnings"
+      ],
+      [
+        "docs/guides/using_black_with_other_tools.md",
+        251,
+        "missing-link",
+        "docs/guides/labels/line-length"
+      ],
+      [
+        "docs/guides/using_black_with_other_tools.md",
+        275,
+        "missing-link",
+        "docs/guides/labels/why-pycodestyle-warnings"
+      ],
+      [
+        "docs/integrations/github_actions.md",
+        50,
+        "missing-link",
+        "docs/integrations/labels/stability-policy"
+      ],
+      [
+        "docs/integrations/github_actions.md",
+        110,
+        "missing-link",
+        "docs/integrations/labels/exit-code"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        17,
+        "missing-link",
+        "docs/the_black_code_style/labels/hug-parens"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        24,
+        "missing-link",
+        "docs/the_black_code_style/labels/wrap-comprehension-in"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        28,
+        "missing-link",
+        "docs/the_black_code_style/labels/simplify-power-operator"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        35,
+        "missing-link",
+        "docs/the_black_code_style/labels/wrap-long-dict-values"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        41,
+        "missing-link",
+        "docs/the_black_code_style/labels/pyi-overload-group"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        44,
+        "missing-link",
+        "docs/the_black_code_style/labels/pyi-blank-line-before-decorated-class"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        48,
+        "missing-link",
+        "docs/the_black_code_style/labels/fix-unnecessary-parens-indexed-assignment"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        51,
+        "missing-link",
+        "docs/the_black_code_style/labels/pyi-blank-line-after-function-docstring"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        54,
+        "missing-link",
+        "docs/the_black_code_style/labels/hug-comparator"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        57,
+        "missing-link",
+        "docs/the_black_code_style/labels/parenthesize-tuple-in-yield"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        61,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-generator-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        64,
+        "missing-link",
+        "docs/the_black_code_style/labels/symmetric-collection-operations"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        67,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-unpacking-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        75,
+        "missing-link",
+        "docs/the_black_code_style/labels/keep-dict-keys-with-operators"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        82,
+        "missing-link",
+        "docs/the_black_code_style/labels/keep-commented-expressions-together"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        87,
+        "missing-link",
+        "docs/the_black_code_style/labels/avoid-parens-for-unbreakable-rhs-in-assignments"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        90,
+        "missing-link",
+        "docs/the_black_code_style/labels/parenthesize-expressions-with-comments"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        94,
+        "missing-link",
+        "docs/the_black_code_style/labels/keep-trailers-on-bracket-comment-overflow"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        98,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-top-level-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        100,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-list-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        103,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-comparison-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        885,
+        "missing-link",
+        "docs/the_black_code_style/labels/string-processing"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        76,
+        "missing-link",
+        "docs/usage_and_configuration/labels/line-length"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        146,
+        "missing-link",
+        "docs/usage_and_configuration/labels/strings"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        153,
+        "missing-link",
+        "docs/usage_and_configuration/labels/magic-trailing-comma"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        162,
+        "missing-link",
+        "docs/usage_and_configuration/labels/preview-style"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        178,
+        "missing-link",
+        "docs/usage_and_configuration/labels/unstable-features"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        285,
+        "missing-link",
+        "docs/usage_and_configuration/labels/ast-changes"
+      ]
+    ],
+    "last": [
+      [
+        "docs/contributing/release_process.md",
+        16,
+        "missing-link",
+        "docs/contributing/labels/stability-policy"
+      ],
+      [
+        "docs/contributing/release_process.md",
+        202,
+        "missing-link",
+        "docs/contributing/labels/mypyc-support"
+      ],
+      [
+        "docs/contributing/the_basics.md",
+        72,
+        "missing-link",
+        "docs/contributing/labels/stability-policy"
+      ],
+      [
+        "docs/faq.md",
+        68,
+        "missing-link",
+        "docs/labels/why-pycodestyle-warnings"
+      ],
+      [
+        "docs/guides/using_black_with_other_tools.md",
+        251,
+        "missing-link",
+        "docs/guides/labels/line-length"
+      ],
+      [
+        "docs/guides/using_black_with_other_tools.md",
+        275,
+        "missing-link",
+        "docs/guides/labels/why-pycodestyle-warnings"
+      ],
+      [
+        "docs/integrations/github_actions.md",
+        50,
+        "missing-link",
+        "docs/integrations/labels/stability-policy"
+      ],
+      [
+        "docs/integrations/github_actions.md",
+        110,
+        "missing-link",
+        "docs/integrations/labels/exit-code"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        17,
+        "missing-link",
+        "docs/the_black_code_style/labels/hug-parens"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        24,
+        "missing-link",
+        "docs/the_black_code_style/labels/wrap-comprehension-in"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        28,
+        "missing-link",
+        "docs/the_black_code_style/labels/simplify-power-operator"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        35,
+        "missing-link",
+        "docs/the_black_code_style/labels/wrap-long-dict-values"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        41,
+        "missing-link",
+        "docs/the_black_code_style/labels/pyi-overload-group"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        44,
+        "missing-link",
+        "docs/the_black_code_style/labels/pyi-blank-line-before-decorated-class"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        48,
+        "missing-link",
+        "docs/the_black_code_style/labels/fix-unnecessary-parens-indexed-assignment"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        51,
+        "missing-link",
+        "docs/the_black_code_style/labels/pyi-blank-line-after-function-docstring"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        54,
+        "missing-link",
+        "docs/the_black_code_style/labels/hug-comparator"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        57,
+        "missing-link",
+        "docs/the_black_code_style/labels/parenthesize-tuple-in-yield"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        61,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-generator-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        64,
+        "missing-link",
+        "docs/the_black_code_style/labels/symmetric-collection-operations"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        67,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-unpacking-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        75,
+        "missing-link",
+        "docs/the_black_code_style/labels/keep-dict-keys-with-operators"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        82,
+        "missing-link",
+        "docs/the_black_code_style/labels/keep-commented-expressions-together"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        87,
+        "missing-link",
+        "docs/the_black_code_style/labels/avoid-parens-for-unbreakable-rhs-in-assignments"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        90,
+        "missing-link",
+        "docs/the_black_code_style/labels/parenthesize-expressions-with-comments"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        94,
+        "missing-link",
+        "docs/the_black_code_style/labels/keep-trailers-on-bracket-comment-overflow"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        98,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-top-level-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        100,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-list-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        103,
+        "missing-link",
+        "docs/the_black_code_style/labels/remove-redundant-comparison-parentheses"
+      ],
+      [
+        "docs/the_black_code_style/future_style.md",
+        889,
+        "missing-link",
+        "docs/the_black_code_style/labels/string-processing"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        76,
+        "missing-link",
+        "docs/usage_and_configuration/labels/line-length"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        146,
+        "missing-link",
+        "docs/usage_and_configuration/labels/strings"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        153,
+        "missing-link",
+        "docs/usage_and_configuration/labels/magic-trailing-comma"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        162,
+        "missing-link",
+        "docs/usage_and_configuration/labels/preview-style"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        178,
+        "missing-link",
+        "docs/usage_and_configuration/labels/unstable-features"
+      ],
+      [
+        "docs/usage_and_configuration/the_basics.md",
+        285,
+        "missing-link",
+        "docs/usage_and_configuration/labels/ast-changes"
+      ]
+    ],
+    "new": 2,
+    "cleared": 2,
+    "target_only": 0
+  },
+  {
+    "project": "pypa/build",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 40,
+      "full": 420,
+      "links": 0,
+      "reused": 380
+    },
+    "seconds": {
+      "full": 5.3824,
+      "fast": 4.5429
+    },
+    "median_saved_ms": 30.031,
+    "faster": 25,
+    "first": [],
+    "last": [],
+    "new": 0,
+    "cleared": 0,
+    "target_only": 0
+  },
+  {
+    "project": "mkdocs/mkdocs",
+    "scans": 30,
+    "mismatches": 0,
+    "totals": {
+      "fast": 129,
+      "full": 3000,
+      "links": 2289,
+      "reused": 2871
+    },
+    "seconds": {
+      "fast": 5.1334,
+      "full": 9.6616
+    },
+    "median_saved_ms": 160.503,
+    "faster": 28,
+    "first": [],
+    "last": [],
+    "new": 0,
+    "cleared": 0,
+    "target_only": 0
+  }
+]

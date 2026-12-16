@@ -83,7 +83,10 @@ def test_corrupt_and_version(history, tmp_path, monkeypatch):
 def test_filters():
     text = "[x](../file%20name.md#go) [x](#here) [x](https://a) ![img](image)\n"
     text += "~~~python\n[x](bad)\n~~~\n\x60[x](bad)\x60\n[x](a/../b?y=1)"
-    assert list(links("docs/a.md", text)) == [[1, "file name.md"], [6, "docs/b"]]
+    assert list(links("docs/a.md", text, [])) == [
+        [1, "file name.md", "../file name.md"],
+        [6, "docs/b", "a/../b"],
+    ]
     assert parse("a", "Python", None)["issues"][0][0] == "unsupported"
     assert parse("a", "Markdown", b"\xff")["issues"][0][0] == "unsupported"
     assert parse("a", "Python", b"return 2")["issues"][0][0] == "syntax"
@@ -116,3 +119,33 @@ def test_watch(history, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(check_cli.time, "sleep", lambda t: None)
     assert main(["watch", "--repo", str(repo), "--state-dir", str(tmp_path), "--json"]) == 0
     assert [json.loads(line)["commit"] for line in capsys.readouterr().out.splitlines()] == ids[:2]
+
+
+def test_labels_and_line_moves(tmp_path, monkeypatch):
+    from somna import monitor
+
+    monkeypatch.setattr(monitor, "resolve", lambda repo, rev: rev)
+    files = {"a.md": b"[ref](labels/policy)", "b.md": b"(labels/policy)="}
+    monkeypatch.setattr(
+        monitor,
+        "inventory",
+        lambda repo, rev: {
+            p: ["100644", monitor.digest(v.hex()), len(v)] for p, v in files.items()
+        },
+    )
+    monkeypatch.setattr(
+        monitor, "contents", lambda repo, requests: [(p, files[p]) for p, _, _ in requests]
+    )
+
+    def check():
+        return scan(tmp_path, state_dir=tmp_path)
+
+    assert check()["label_matches"] == 1
+    files["b.md"] = b"~~~\n(labels/policy)=\n~~~"
+    broken = check()
+    assert broken["reused"] == ["a.md"] and len(broken["added"]) == 1
+    files["a.md"] = b"\n[ref](labels/policy)"
+    moved = check()
+    assert not moved["added"] and not moved["cleared"] and moved["issues"][0][1] == 2
+    files["b.md"] = b"(labels/policy)="
+    assert len(check()["cleared"]) == 1
