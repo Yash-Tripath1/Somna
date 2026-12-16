@@ -1,7 +1,7 @@
 [project]
 name = "somna"
-version = "0.4.0"
-description = "Replay Git histories to measure selective verification"
+version = "0.5.0"
+description = "Check Git snapshots, track evidence and replay verification decisions"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0.2", "matplotlib>=3.9"]

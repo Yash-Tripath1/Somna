@@ -19,9 +19,12 @@ from .study import run, validate
 
 def parser():
     p = argparse.ArgumentParser(
-        prog="somna", description="Measure selective verification over Git histories."
+        prog="somna", description="Check Git snapshots, track evidence and replay histories."
     )
     commands = p.add_subparsers(dest="command", required=True)
+    from . import check_cli
+
+    check_cli.add_commands(commands)
     compare = commands.add_parser("compare", help="run the frozen Git baseline study")
     compare.add_argument("project", choices=["black", "pipx"])
     compare.add_argument("--repo", type=Path, required=True)
@@ -101,6 +104,10 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
+            case "check" | "watch":
+                from .check_cli import execute
+
+                return execute(args)
             case "record" | "status" | "explain" | "prepare" | "stale":
                 from .receipts import execute
 
