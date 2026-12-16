@@ -1,0 +1,160 @@
+{
+  "code": "77a40b7464ded0ddbca039bdddb5b9219b3833f6bff995b76a91ba1b0dc7687f",
+  "file_sha256": {
+    "comparison.json": "25eaf0602455c48d1dc74df6884d557f03ad6ce073e968b9baf041372e0b93bd",
+    "summary.json": "2b76f9c4a9e0b95d2cba7b565e44796a24538b5300cd2902bd438babfbd3141f"
+  },
+  "git": "git version 2.53.0.windows.2",
+  "name": "black",
+  "plan": "3946f2fdffb7d44be46948d94ac26fd14bfcf17cf952225ea3b99ac43000d5eb",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "python": "3.11.9",
+  "rounds": [
+    {
+      "ns": {
+        "exhaustive": 4842647200,
+        "git": 975037100,
+        "history": 1614784100,
+        "projected": 1552035400
+      },
+      "order": [
+        "git",
+        "exhaustive",
+        "history",
+        "projected"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 3146626400,
+        "git": 889234800,
+        "history": 712717500,
+        "projected": 904055000
+      },
+      "order": [
+        "projected",
+        "git",
+        "exhaustive",
+        "history"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 3321345000,
+        "git": 752302700,
+        "history": 783425800,
+        "projected": 745174200
+      },
+      "order": [
+        "history",
+        "git",
+        "exhaustive",
+        "projected"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 3393396500,
+        "git": 786044800,
+        "history": 753892200,
+        "projected": 716139700
+      },
+      "order": [
+        "projected",
+        "exhaustive",
+        "git",
+        "history"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 3523375400,
+        "git": 820200600,
+        "history": 621298800,
+        "projected": 849755800
+      },
+      "order": [
+        "exhaustive",
+        "git",
+        "projected",
+        "history"
+      ]
+    }
+  ],
+  "summary": {
+    "arms": {
+      "exhaustive": {
+        "blobs": 200,
+        "censored": 0,
+        "checks": 100,
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 3393.396,
+        "skips": 0
+      },
+      "git": {
+        "blobs": 21,
+        "censored": 0,
+        "checks": 17,
+        "delta_ms": [
+          -3867.61,
+          -2607.352,
+          -2257.392
+        ],
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 820.201,
+        "saved": 83,
+        "skips": 83,
+        "wins": 5
+      },
+      "history": {
+        "blobs": 19,
+        "censored": 0,
+        "checks": 15,
+        "delta_ms": [
+          -228.457,
+          37.752,
+          62.749
+        ],
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 753.892,
+        "saved": 0,
+        "skips": 85,
+        "wins": 2
+      },
+      "projected": {
+        "blobs": 19,
+        "censored": 0,
+        "checks": 15,
+        "delta_ms": [
+          -69.905,
+          14.82,
+          576.998
+        ],
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 849.756,
+        "saved": 2,
+        "skips": 85,
+        "wins": 2
+      }
+    },
+    "labels": {
+      "fail": 0,
+      "na": 0,
+      "pass": 100,
+      "unknown": 0
+    },
+    "logical_hash": "f047a6779b2f0a557daaceee36a69e2b5577f599995a5a0ad50ee5730bfc9260"
+  }
+}

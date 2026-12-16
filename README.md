@@ -2,7 +2,15 @@
 
 **When should a repository agent wake up?** Somna replays a Git history and measures how often a selective checker catches failures, how late it catches them, and what it spends along the way.
 
-Somna 0.3.0 is a research candidate with two synthetic pilots and one external feasibility study. It reads committed Git objects. It never needs to build a target project, run its tests, or contact a model.
+Somna 0.4.0 is a research candidate with a local evidence tool and a completed comparison across three external Python histories. It reads committed Git objects without building the target, running its tests or contacting a model.
+
+## Findings and tools
+
+In the final two windows Git object invalidation reduced 200 checks to 20. Keeping only the relevant script declaration cut that to 16, without a consistent timing gain. Historical passes saved zero more. The checker flagged an imported function throughout pipx. Neither project provided an observable failure onset.
+
+- [Read the working manuscript](docs/manuscript.md) for the decision-state argument, measurements and limitations.
+- [Reproduce the comparison](docs/replication.md) with the [frozen protocol](docs/comparison_protocol.md) and [commit windows](experiments/comparison/plan.json).
+- [Track evidence locally](docs/local_evidence.md) using `record`, `status`, `stale`, `explain` and `prepare`. A receipt compares declared files against a user-supplied verdict. It can produce a Markdown investigation packet for manual review.
 
 ## Try it
 

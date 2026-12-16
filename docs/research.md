@@ -1,6 +1,6 @@
 # Research plan
 
-Batch 01, the paired memory experiment and [Batch 03 external feasibility](batch_03_findings.md) have run. Freeze future protocols before collecting outcomes.
+The benchmark programme closed with the [Git object comparison](manuscript.md). The plans below document the earlier research trajectory. The next decision concerns the practical use of [local evidence receipts](local_evidence.md). Freeze future protocols before collecting outcomes.
 
 ## 02 · Information and memory
 

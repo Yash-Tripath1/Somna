@@ -1,0 +1,160 @@
+{
+  "code": "77a40b7464ded0ddbca039bdddb5b9219b3833f6bff995b76a91ba1b0dc7687f",
+  "file_sha256": {
+    "comparison.json": "f7d300bddb8c459cc5c00aa9be2875f9e8f4ceb327cc837a4d3e513aefdb9f7c",
+    "summary.json": "4bb2b8ebfe129ca158f0331f0b722bbe98582690c276583388c9e3b8383d380c"
+  },
+  "git": "git version 2.53.0.windows.2",
+  "name": "pipx",
+  "plan": "3946f2fdffb7d44be46948d94ac26fd14bfcf17cf952225ea3b99ac43000d5eb",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "python": "3.11.9",
+  "rounds": [
+    {
+      "ns": {
+        "exhaustive": 488181500,
+        "git": 235992500,
+        "history": 215945300,
+        "projected": 240306200
+      },
+      "order": [
+        "git",
+        "exhaustive",
+        "history",
+        "projected"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 442006700,
+        "git": 199646700,
+        "history": 213407600,
+        "projected": 221260900
+      },
+      "order": [
+        "projected",
+        "git",
+        "exhaustive",
+        "history"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 505388400,
+        "git": 215984400,
+        "history": 236998100,
+        "projected": 242791100
+      },
+      "order": [
+        "history",
+        "git",
+        "exhaustive",
+        "projected"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 521087200,
+        "git": 542340400,
+        "history": 318572200,
+        "projected": 207148600
+      },
+      "order": [
+        "projected",
+        "exhaustive",
+        "git",
+        "history"
+      ]
+    },
+    {
+      "ns": {
+        "exhaustive": 1062618200,
+        "git": 267827700,
+        "history": 552954300,
+        "projected": 273678600
+      },
+      "order": [
+        "exhaustive",
+        "git",
+        "projected",
+        "history"
+      ]
+    }
+  ],
+  "summary": {
+    "arms": {
+      "exhaustive": {
+        "blobs": 200,
+        "censored": 1,
+        "checks": 100,
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 505.388,
+        "skips": 0
+      },
+      "git": {
+        "blobs": 6,
+        "censored": 1,
+        "checks": 3,
+        "delta_ms": [
+          -794.79,
+          -252.189,
+          21.253
+        ],
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 235.993,
+        "saved": 97,
+        "skips": 97,
+        "wins": 4
+      },
+      "history": {
+        "blobs": 4,
+        "censored": 1,
+        "checks": 1,
+        "delta_ms": [
+          -24.361,
+          -5.793,
+          279.276
+        ],
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 236.998,
+        "saved": 0,
+        "skips": 99,
+        "wins": 3
+      },
+      "projected": {
+        "blobs": 4,
+        "censored": 1,
+        "checks": 1,
+        "delta_ms": [
+          -335.192,
+          5.851,
+          26.807
+        ],
+        "detected": 0,
+        "eligible": 0,
+        "historical": 0,
+        "invalid": 0,
+        "median_ms": 240.306,
+        "saved": 2,
+        "skips": 99,
+        "wins": 1
+      }
+    },
+    "labels": {
+      "fail": 100,
+      "na": 0,
+      "pass": 0,
+      "unknown": 0
+    },
+    "logical_hash": "ad1edbd7084a3414fd55c46c0daa9da1f864dee17c769af1d3585187312af3a7"
+  }
+}
