@@ -1,0 +1,84 @@
+"""Snapshot visible working files without following symlinks or Git filters."""
+
+import hashlib
+import os
+import stat
+from pathlib import Path, PurePosixPath
+
+from .sources import git
+
+LIMIT = 1 << 20
+MAX_BYTES = 64 * LIMIT
+
+
+def root(repo):
+    path = git(repo, "rev-parse", "--show-toplevel").rstrip(b"\r\n")
+    if not path:
+        raise ValueError("need a working tree")
+    return Path(os.fsdecode(path)).resolve()
+
+
+def included(path, scopes):
+    return not scopes or any(path == s or path.startswith(s + "/") for s in scopes)
+
+
+def inspect_path(repo, path):
+    current = repo
+    parts = path.split("/")
+    for i, part in enumerate(parts):
+        if part in ("", ".", "..") or os.name == "nt" and (":" in part or "\\" in part):
+            raise ValueError("unsafe Git path")
+        current = current / part
+        try:
+            info = current.lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        if (
+            stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            return False
+        if i < len(parts) - 1 and not stat.S_ISDIR(info.st_mode):
+            return False
+    return info if stat.S_ISREG(info.st_mode) else False
+
+
+def read_file(repo, path, info, limit):
+    with (repo / path).open("rb") as stream:
+        if not os.path.samestat(info, os.fstat(stream.fileno())):
+            raise ValueError("working file replaced during scan, retry")
+        raw = stream.read(limit + 1)
+        after = os.fstat(stream.fileno())
+    if len(raw) != info.st_size or after.st_mtime_ns != info.st_mtime_ns or len(raw) > limit:
+        raise ValueError("working file changed during scan, retry")
+    return raw
+
+
+def snapshot(repo, scopes, kinds=None):
+    names = git(repo, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    files, payloads = {}, {}
+    size = 0
+    for name in sorted(set(names.split(b"\0"))):
+        if not name or name.endswith(b"/"):
+            continue
+        path = name.decode("utf8", "surrogateescape")
+        info = inspect_path(repo, path)
+        if info is None:
+            continue
+        if not included(path, scopes) or kinds and PurePosixPath(path).suffix.lower() not in kinds:
+            if kinds:
+                files[path] = None
+            continue
+        limit = LIMIT if kinds else MAX_BYTES
+        if not info or info.st_size > limit:
+            files[path] = ["unsupported", None, -1]
+            continue
+        size += info.st_size
+        if size > MAX_BYTES:
+            raise ValueError("working inputs exceed 64 MiB. Narrow the selection")
+        raw = read_file(repo, path, info, limit)
+        mode = "100755" if info.st_mode & stat.S_IXUSR else "100644"
+        files[path] = [mode, hashlib.sha256(raw).hexdigest(), len(raw)]
+        if kinds:
+            payloads[path] = raw
+    return files, payloads

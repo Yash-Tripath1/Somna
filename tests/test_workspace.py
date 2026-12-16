@@ -1,0 +1,93 @@
+import json
+
+import pytest
+
+from somna import check_cli
+from somna.cli import main
+from somna.monitor import scan
+from somna.sources import git
+
+
+@pytest.fixture
+def repo(tmp_path):
+    directory = tmp_path / "example"
+    directory.mkdir()
+    git(directory, "init", "--template=", "--object-format=sha1", "-q", "-b", "main")
+    (directory / "README.md").write_text("[sample](folder/target.txt)")
+    (directory / "folder").mkdir()
+    (directory / "folder/target.txt").write_text("exists")
+    (directory / "a.py").write_text("pass")
+    (directory / ".gitignore").write_text("ignored.py\n")
+    git(directory, "add", ".")
+    git(
+        directory,
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "user.name=Example",
+        "-c",
+        "commit.gpgSign=false",
+        "commit",
+        "-qm",
+        "example",
+    )
+    return directory
+
+
+def test_disk_mode(repo, tmp_path):
+    def current():
+        return scan(repo / "folder", state_dir=tmp_path, worktree=True)
+
+    first = current()
+    assert not first["issues"] and first["worktree"]
+    assert scan(repo, state_dir=tmp_path)["baseline"] is None
+    (repo / "a.py").write_text("def x(): pass")
+    git(repo, "add", "a.py")
+    assert current()["parsed"] == ["a.py"]
+    (repo / "a.py").write_text("def x(")
+    (repo / "ignored.py").write_text("def bad(")
+    (repo / "new.toml").write_text("invalid")
+    (repo / "folder/target.txt").unlink()
+    report = current()
+    assert report["parsed"] == ["a.py", "new.toml"]
+    assert report["reused"] == ["README.md"]
+    assert {x[2] for x in report["issues"]} == {"missing-link", "toml", "syntax"}
+    assert not scan(repo, state_dir=tmp_path)["issues"]
+    (repo / "new.toml").unlink()
+    assert current()["removed"] == ["new.toml"]
+    assert (
+        scan(repo, worktree=True, full=True, state_dir=tmp_path)["evidence"]
+        == current()["evidence"]
+    )
+
+
+def test_never_follow_link(repo, tmp_path):
+    outside = tmp_path / "private.py"
+    outside.write_text("def broken(")
+    try:
+        (repo / "alias.py").symlink_to(outside)
+    except OSError:
+        pytest.skip("requires permission to create symlinks")
+    report = scan(repo, state_dir=tmp_path, worktree=True)
+    assert report["issues"][0][2] == "unsupported"
+
+
+def test_watcher_reports_only_changes(repo, tmp_path, capsys, monkeypatch):
+    n = 0
+
+    def edit(_):
+        nonlocal n
+        n += 1
+        if n == 2:
+            (repo / "b.py").write_text("def broken(")
+        if n == 3:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(check_cli.time, "sleep", edit)
+    assert (
+        main(["watch", "--worktree", "--json", "--repo", str(repo), "--state-dir", str(tmp_path)])
+        == 0
+    )
+    rows = [json.loads(s) for s in capsys.readouterr().out.splitlines()]
+    assert len(rows) == 2 and rows[1]["parsed"] == ["b.py"]
+    assert rows[1]["issues"][0][2] == "syntax"

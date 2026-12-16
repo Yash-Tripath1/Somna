@@ -26,7 +26,7 @@ def build(output):
 
     with zipfile.ZipFile(output, "x") as z:
         put("__main__.py", ENTRY)
-        for mod in ("__init__", "core", "sources", "checks", "monitor", "check_cli"):
+        for mod in ("__init__", "core", "sources", "checks", "monitor", "check_cli", "workspace"):
             put(f"somna/{mod}.py", (SOURCE / f"{mod}.py").read_text(encoding="utf8"))
 
 

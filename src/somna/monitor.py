@@ -9,6 +9,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
+from . import workspace
 from .checks import KINDS, parse
 from .core import canonical, digest
 from .sources import git
@@ -123,14 +124,19 @@ def selection(scopes):
     return sorted(selected)
 
 
-def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False):
-    repo = Path(repo).resolve()
+def cache_root(state_dir):
+    if state_dir is None:
+        return Path(os.getenv("LOCALAPPDATA") or Path.home() / ".cache") / "somna"
+    return Path(state_dir)
+
+
+def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False, *, worktree=False):
+    require(not worktree or rev == "HEAD", "working files cannot be combined with a revision")
+    repo = workspace.root(repo) if worktree else Path(repo).resolve()
     commit = resolve(repo, rev)
     scopes = selection(scopes)
-    if state_dir is None:
-        state_dir = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".cache") / "somna"
-    identity = [str(repo), scopes]
-    state_path = Path(state_dir) / (digest(identity) + ".json")
+    identity = [str(repo), scopes] + (["worktree"] if worktree else [])
+    state_path = cache_root(state_dir) / (digest(identity) + ".json")
     try:
         old = load(state_path)
     except ValueError:
@@ -141,12 +147,15 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False):
     if old and (old.get("engine") != engine or old.get("identity") != identity):
         old = None
     previous = old["entries"] if old else {}
-    files = inventory(repo, commit)
+    if worktree:
+        files, payloads = workspace.snapshot(repo, scopes, KINDS)
+    else:
+        files = inventory(repo, commit)
     entries, requests = {}, []
     reused, parsed, changed = [], [], []
     for path, meta in files.items():
         kind = KINDS.get(PurePosixPath(path).suffix.lower())
-        if not kind or scopes and not any(path == s or path.startswith(s + "/") for s in scopes):
+        if not kind or not workspace.included(path, scopes):
             continue
         prior = previous.get(path)
         if not prior or prior["meta"] != meta:
@@ -161,7 +170,8 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False):
             entry.update(parse(path, kind, None))
         else:
             requests.append((path, oid, size))
-    for path, raw in contents(repo, requests):
+    incoming = ((p, payloads[p]) for p, _, _ in requests) if worktree else contents(repo, requests)
+    for path, raw in incoming:
         entries[path].update(parse(path, entries[path]["kind"], raw))
         parsed.append(path)
     # A target can disappear without changing the linking document.
@@ -195,9 +205,11 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False):
                 problems.append([scope, 0, "empty", "no supported files in this scope"])
     prior_problems = old["problems"] if old else []
     body = dict(commit=commit, identity=identity, engine=engine, entries=entries, problems=problems)
-    persist(state_path, body)
+    if body != old or full:
+        persist(state_path, body)
     return dict(
         commit=commit,
+        worktree=worktree,
         baseline=old["commit"] if old else None,
         engine=engine,
         scopes=scopes,

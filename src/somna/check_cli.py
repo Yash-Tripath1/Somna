@@ -8,15 +8,15 @@ from pathlib import Path
 from .monitor import resolve, scan
 
 LIMITS = (
-    "Committed Git files only. Python compilation, TOML parsing and simple relative "
+    "Python compilation, TOML parsing and simple relative "
     "Markdown links. No project code or tests executed."
 )
 
 
 def add_commands(commands):
     for name, summary in [
-        ("check", "check committed files and explain changes"),
-        ("watch", "check HEAD on new commits until interrupted"),
+        ("check", "check committed or working files and explain changes"),
+        ("watch", "monitor commits or working files until interrupted"),
     ]:
         cmd = commands.add_parser(name, help=summary, description=summary + ". " + LIMITS)
         cmd.add_argument("--repo", type=Path, default=Path("."), help="local Git directory")
@@ -25,8 +25,14 @@ def add_commands(commands):
         )
         cmd.add_argument("--state-dir", type=Path, help="trusted local cache directory")
         cmd.add_argument("--json", action="store_true", help="machine-readable report")
+        spec = cmd.add_mutually_exclusive_group()
+        spec.add_argument(
+            "--worktree",
+            action="store_true",
+            help="scan files on disk, including nonignored new files",
+        )
         if name == "check":
-            cmd.add_argument("--rev", default="HEAD", help="HEAD or full SHA-1 commit")
+            spec.add_argument("--rev", default="HEAD", help="HEAD or full SHA-1 commit")
             cmd.add_argument("--full", action="store_true", help="rebuild all parser results")
             cmd.add_argument("--packet", type=Path, help="new Markdown investigation file")
         else:
@@ -66,7 +72,7 @@ def packet(r):
     lines = [
         "# Somna investigation",
         "",
-        f"Commit {r['commit']}",
+        ("Working files at HEAD " if r["worktree"] else "Commit ") + r["commit"],
         "",
         "Previous scan " + (r["baseline"] or "none"),
         "",
@@ -129,7 +135,7 @@ def emit(r, as_json):
     if as_json:
         print(json.dumps(r, sort_keys=True), flush=True)
         return
-    print("Somna", r["commit"][:12], summary(r))
+    print("Somna", "worktree" if r["worktree"] else "commit", r["commit"][:12], summary(r))
     if r["baseline"]:
         print(
             f"Since {r['baseline'][:12]}  {len(r['changed'])} changed or new, "
@@ -147,7 +153,9 @@ def execute(args):
     if args.command == "check":
         if args.packet and args.packet.exists():
             raise ValueError("packet destination already exists")
-        result = scan(args.repo, args.rev, args.scope, args.state_dir, args.full)
+        result = scan(
+            args.repo, args.rev, args.scope, args.state_dir, args.full, worktree=args.worktree
+        )
         if args.packet:
             with args.packet.open("x", encoding="utf8", newline="\n") as f:
                 f.write(packet(result))
@@ -156,10 +164,17 @@ def execute(args):
     last = None
     try:
         while True:
-            head = resolve(args.repo, "HEAD")
-            if last != head:
-                emit(scan(args.repo, head, args.scope, args.state_dir), args.json)
-                last = head
+            if args.worktree:
+                result = scan(args.repo, "HEAD", args.scope, args.state_dir, worktree=True)
+                signature = (result["commit"], result["evidence"])
+                if last != signature:
+                    emit(result, args.json)
+                    last = signature
+            else:
+                head = resolve(args.repo, "HEAD")
+                if last != head:
+                    emit(scan(args.repo, head, args.scope, args.state_dir), args.json)
+                    last = head
             time.sleep(args.interval)
     except KeyboardInterrupt:
         return 0
