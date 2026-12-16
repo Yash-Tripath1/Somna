@@ -125,6 +125,13 @@ class Snapshot:
         return self.trees[oid]
 
     def file(self, path):
+        mode, oid = self.locate(path)
+        if oid is None:
+            return None, None
+        return mode, self.read(oid, "blob", self.plan["max_blob_bytes"])
+
+    def locate(self, path):
+        """Resolve a regular file without fetching its payload."""
         current = self.root
         parts = path.split("/")
         for i, part in enumerate(parts):
@@ -135,6 +142,6 @@ class Snapshot:
             if i == len(parts) - 1:
                 if mode not in ("100644", "100755"):
                     raise Unsupported("non-regular input")
-                return mode, self.read(current, "blob", self.plan["max_blob_bytes"])
+                return mode, current
             if mode != "40000":
                 raise Unsupported("unsupported directory")

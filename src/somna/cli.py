@@ -22,6 +22,13 @@ def parser():
         prog="somna", description="Measure selective verification over Git histories."
     )
     commands = p.add_subparsers(dest="command", required=True)
+    compare = commands.add_parser("compare", help="run the frozen Git baseline study")
+    compare.add_argument("project", choices=["black", "pipx"])
+    compare.add_argument("--repo", type=Path, required=True)
+    compare.add_argument("--out", type=Path, required=True)
+    from .receipts import add_commands
+
+    add_commands(commands)
     entry = commands.add_parser(
         "entry", help="run Batch 03 from a checkout, using only local Git objects"
     )
@@ -94,6 +101,16 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
+            case "record" | "status" | "explain" | "prepare" | "stale":
+                from .receipts import execute
+
+                return execute(args)
+            case "compare":
+                from .comparison import PLAN, compare
+
+                result = compare(args.repo, json.loads(PLAN.read_text()), args.project, args.out)
+                print(json.dumps(result, indent=2))
+                return 0
             case "entry":
                 from .entry_report import run_entry
 
@@ -161,6 +178,16 @@ def main(argv=None):
                 run(read_config(args.config), root)
             case "report" | "validate":
                 root = args.directory
+                if (root / "comparison.json").is_file():
+                    from .comparison import PLAN, verify
+
+                    if args.command != "validate" or args.repo is None:
+                        raise ValueError("use somna validate DIRECTORY --repo CLONE for this study")
+                    print(
+                        "Validated",
+                        verify(args.repo, json.loads(PLAN.read_text()), root)["logical_hash"],
+                    )
+                    return 0
                 memory_run = (root / "measurement.json").exists()
                 if memory_run:
                     if (root / "source.json").exists():
