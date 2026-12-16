@@ -1,0 +1,12 @@
+{
+  "count": 30,
+  "order": "oldest first, alternate incremental-first and full-first by event and project",
+  "projects": [
+    ["pypa/pipx", "0f97fb7f36a351e9bd755dc04046b2aacd15e4ff", "src"],
+    ["psf/black", "6afc958c2591bde57e9ff1c10896e8e2ff5b0dd1", "src"],
+    ["pypa/build", "acd4701f6321b91023ed912f3719124413e0c376", "src"],
+    ["mkdocs/mkdocs", "2862536793b3c67d9d83c33e0dd6d50a791928f8", "mkdocs"]
+  ],
+  "common": ["docs", "pyproject.toml", "README.md"],
+  "rule": "Use the last 30 first-parent commits through each tip. Retain every window. Compare per-file results and alert transitions against fresh parsing in the same engine. Include discovery and state writes, exclude CLI startup and trial logging. Inspect every distinct link alert against the Git tree. Count parse reductions separately from timing. No inference about human time or correctness outside these checks."
+}
