@@ -30,6 +30,65 @@ def project(tmp_path):
     return p
 
 
+@pytest.mark.parametrize("deps", ['["missing"]', '["unit"]', '["unit","unit"]', '"unit"', "[1]"])
+def test_invalid_dependencies(project, deps):
+    (project / "somna.toml").write_text(SPEC + "depends_on=" + deps)
+    with pytest.raises(ValueError):
+        tasks.config(project)
+
+
+def test_cycle(project):
+    (project / "somna.toml").write_text(
+        SPEC + 'depends_on=["b"]\n' + SPEC.replace(".unit", ".b") + 'depends_on=["unit"]'
+    )
+    with pytest.raises(ValueError, match="unit -> b -> unit"):
+        tasks.plan(project)
+
+
+def test_diamond(project, tmp_path, capsys):
+    # A single shared prerequisite, two children, one grandchild, one independent task.
+    (project / "other").mkdir()
+    (project / "other/test_other.py").write_text(
+        "import unittest\nclass Other(unittest.TestCase):\n def test_other(self): pass\n"
+    )
+
+    def spec(name, *deps):
+        return f'[responsibilities.{name}]\nrunner="unittest"\ntargets=["tests"]\ndepends_on={json.dumps(deps)}\n'
+
+    (project / "somna.toml").write_text(
+        spec("end", "left", "right")
+        + spec("left", "unit")
+        + spec("right", "unit")
+        + spec("independent").replace('["tests"]', '["other"]')
+        + SPEC
+    )
+
+    def call(*args):
+        rc = main([*args, "--repo", str(project), "--state-dir", str(tmp_path), "--json"])
+        return rc, {row["name"]: row for row in json.loads(capsys.readouterr().out)}
+
+    rc, rows = call("run", "end", "--force")
+    assert rc == 2 and list(rows) == ["end"] and not rows["end"]["ran"]
+    rc, rows = call("run", "--all")
+    assert rc == 0 and list(rows) == ["unit", "left", "right", "end", "independent"]
+    assert all(r["ran"] for r in rows.values())
+    (project / "app.py").write_text("X=42 # same answer, different input")
+    rc, rows = call("plan")
+    assert rows["unit"]["status"] == "stale"
+    assert rows["independent"]["status"] == "passed"
+    assert rows["left"]["waiting_for"] == {"unit": "stale"}
+    assert rows["end"]["changed_dependencies"] == ["left", "right"]
+    assert rows["end"]["waiting_for"] == {"left": "blocked", "right": "blocked"}
+    rc, rows = call("run", "end", "--with-deps")
+    assert rc == 0 and list(rows) == ["unit", "left", "right", "end"]
+    assert all(r["ran"] for r in rows.values())
+    (project / "app.py").write_text("X=17")
+    rc, rows = call("run", "end", "--with-deps")
+    assert rc == 2 and rows["unit"]["status"] == "failed"
+    assert [k for k, v in rows.items() if v["ran"]] == ["unit"]
+    assert rows["end"]["status"] == "blocked"
+
+
 def test_real_unittest(project, tmp_path, capsys):
     def call(*args):
         code = main([*args, "--repo", str(project), "--state-dir", str(tmp_path), "--json"])

@@ -49,6 +49,12 @@ Plan previews the commands. Run requires one or more names or --all. A matching 
 
 Plan and run exit 0 when all selected responsibilities have matching passes, 2 when work remains and 1 for processing errors. Usage errors also exit 2. Check evaluates scanner findings and configuration errors separately. Pending tasks appear as context and do not change a clean check's exit code. Use --json for file lists, runner commands, status and timestamps.
 
+## Prerequisites
+
+Add `depends_on = ["unit"]` to another responsibility to require a current unit pass. Edges are explicit. Somna does not infer imports or track generated outputs. Missing names, duplicates and cycles are errors. Each downstream fingerprint includes the fingerprints of its direct prerequisites, carrying changes through the graph. A missing, failed or stale prerequisite blocks the task, even with `--force`. JSON reports immediate blockers in `waiting_for` and changed upstream fingerprints in `changed_dependencies`.
+
+In Somna itself, try `somna plan suite --with-deps` and then `somna run suite --with-deps`. A named run alone never launches unselected prerequisites. With dependencies or `--all`, shared prerequisites are scheduled once, before their dependents. An identical successful rerun of a prerequisite need not invalidate dependent evidence. Keep all other inputs declared, including shared configuration files.
+
 ## Native input collection
 
 Use [the reader guide](../tools/native/README.md) to build the optional helper. Pass the same absolute --reader path to plan or run to select it for task snapshots, including the check after execution. Configuration parsing, hashing, command selection and evidence recording stay in Python. Reuse depends on matching evidence across readers. A missing executable or invalid reply is an error. After a failed post-run read the result cannot establish a pass. The 0.7.0 fingerprint revision requires one fresh verification for earlier tasks.

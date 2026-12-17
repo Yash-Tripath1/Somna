@@ -25,6 +25,12 @@ Run check again after committing. A second scan at the same revision compares th
 - Use --full to force fresh parsing, including recovery from checksum errors. The cache is trusted local data protected against accidental corruption. It lives in somna under LOCALAPPDATA or ~/.cache by default. JSON output includes the exact state path, file lists and evidence digest.
 - Exit 0 means no findings in scope, 2 means review needed or a command usage error, and 1 means processing failed. Watch continues on review findings.
 
+## Idle monitoring
+
+For a slower idle poll, use `somna watch --worktree --interval 2 --max-interval 15`. After unchanged observations the delay doubles up to 15 seconds. Changes or errors restore the initial delay. Without the maximum, polling stays fixed. Idle detection can take a full delay plus scan time. A change reversed between polls can be missed.
+
+A working-tree poll asks Git for the root and commit together, then lists paths once. The planner shares that inventory and eligible file hashes with the scanner for this poll only. Each new poll reads file contents again, even for unchanged sizes and timestamps. This reduces repeated reads within a poll. Concurrent edits can still produce a mixed observation. Explicit runs take fresh snapshots before and after execution.
+
 ## What each result covers
 
 Python .py files are compiled in memory with the running Python version. TOML files are parsed as UTF-8. Neither check establishes runtime correctness. Different project Python versions can cause syntax alerts. No test discovery, virtual environment inspection, imports of project code or shell commands from the target.

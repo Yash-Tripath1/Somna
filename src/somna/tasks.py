@@ -38,8 +38,10 @@ def config(repo, raw=None):
         require(re.fullmatch("[a-z][a-z0-9_-]{0,47}", name), "invalid responsibility name")
         require(
             isinstance(spec, dict)
-            and {"runner", "targets"} <= set(spec) <= {"runner", "targets", "inputs", "timeout"},
-            f"{name}: check runner, targets, inputs and timeout",
+            and {"runner", "targets"}
+            <= set(spec)
+            <= {"runner", "targets", "inputs", "timeout", "depends_on"},
+            f"{name}: check runner, targets, inputs, depends_on and timeout",
         )
         require(spec["runner"] in RUNNERS, f"{name}: choose pytest, unittest or ruff")
         spec.setdefault("timeout", 300)
@@ -65,7 +67,40 @@ def config(repo, raw=None):
             spec["targets"] and (spec["runner"] != "unittest" or len(spec["targets"]) == 1),
             f"{name}: supply targets, one directory for unittest",
         )
+        deps = spec.get("depends_on", [])
+        require(
+            isinstance(deps, list)
+            and all(isinstance(dep, str) and dep in tasks for dep in deps)
+            and len(set(deps)) == len(deps),
+            f"{name}: depends_on must name distinct existing responsibilities",
+        )
+        if deps:
+            spec["depends_on"] = sorted(deps)
+        else:
+            spec.pop("depends_on", None)
+    ordered(tasks, tasks)
     return tasks
+
+
+def ordered(specs, names):
+    """Stable postorder traversal. Shared prerequisites are planned once."""
+    result = {}
+    stack = []
+
+    def visit(name):
+        if name in stack:
+            raise ValueError("responsibility cycle: " + " -> ".join([*stack, name]))
+        if name in result:
+            return
+        stack.append(name)
+        for dep in specs[name].get("depends_on", []):
+            visit(dep)
+        stack.pop()
+        result[name] = None
+
+    for name in names:
+        visit(name)
+    return list(result)
 
 
 def command(spec):
@@ -84,16 +119,18 @@ def runtime(runner):
     return [sys.executable, platform.python_version(), platform.system(), version]
 
 
-def plan(repo, state_dir=None, names=(), *, reader=None, observation=None):
+def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_deps=False):
     inventory, checked, raw = observation if observation is not None else (None, None, None)
     specs = config(repo, raw)
     selected = list(dict.fromkeys(names or specs))
     require(all(name in specs for name in selected), "unknown responsibility")
+    requested = set(selected)
+    selected = ordered(specs, selected)
     paths = {name: specs[name]["inputs"] + specs[name]["targets"] for name in selected}
     files, _ = workspace.snapshot(
         repo, selection(sum(paths.values(), [])), reader=reader, names=inventory, checked=checked
     )
-    plans = []
+    plans = {}
     runtimes = {}
     for name in selected:
         spec = specs[name]
@@ -109,7 +146,20 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None):
         env = runtimes[spec["runner"]]
         if env[-1] is None:
             blocked.append("missing " + spec["runner"] + " in active Python environment")
+        deps = spec.get("depends_on", [])
+        upstream = {d: plans[d]["fingerprint"] for d in deps}
+        waiting = {d: plans[d]["status"] for d in deps if plans[d]["status"] != "passed"}
+        for d, state in waiting.items():
+            blocked.append(f"{d} ({state})")
+        before = old.get("upstream", {}) if old else {}
+        indirect = (
+            sorted(d for d in before.keys() | upstream.keys() if before.get(d) != upstream.get(d))
+            if old
+            else []
+        )
         fingerprint = digest(["task/3", spec, command(spec), env, inputs])
+        if upstream:
+            fingerprint = digest(["depends/1", fingerprint, upstream])
         if blocked:
             status = "blocked"
         elif not old:
@@ -118,27 +168,29 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None):
             status = "stale"
         else:
             status = old["status"]
-        plans.append(
-            dict(
-                name=name,
-                reader="native" if reader else "python",
-                status=status,
-                runner=spec["runner"],
-                command=command(spec),
-                files=inputs,
-                changed=changed,
-                blocked=blocked,
-                fingerprint=fingerprint,
-                state=str(path),
-                timeout=spec["timeout"],
-                last=old["at"] if old else None,
-            )
+        plans[name] = dict(
+            depends_on=deps,
+            upstream=upstream,
+            changed_dependencies=indirect,
+            waiting_for=waiting,
+            name=name,
+            reader="native" if reader else "python",
+            status=status,
+            runner=spec["runner"],
+            command=command(spec),
+            files=inputs,
+            changed=changed,
+            blocked=blocked,
+            fingerprint=fingerprint,
+            state=str(path),
+            timeout=spec["timeout"],
+            last=old["at"] if old else None,
         )
-    return plans
+    return [row for name, row in plans.items() if with_deps or name in requested]
 
 
 def public(row):
-    return {k: v for k, v in row.items() if k not in ("files", "state")}
+    return {k: v for k, v in row.items() if k not in ("files", "state", "upstream")}
 
 
 def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
@@ -151,6 +203,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status="incomplete",
+            upstream=row["upstream"],
             at=datetime.now(UTC).isoformat(timespec="seconds"),
             files=row["files"],
             fingerprint=row["fingerprint"],
@@ -194,6 +247,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status=status,
+            upstream=row["upstream"],
             at=stamp,
             files=row["files"],
             fingerprint=row["fingerprint"],
@@ -224,6 +278,11 @@ def add_commands(commands):
         cmd.add_argument(
             "--reader", type=Path, help="absolute path to the trusted Somna reader binary"
         )
+        cmd.add_argument(
+            "--with-deps",
+            action="store_true",
+            help="include prerequisite responsibilities in dependency order",
+        )
         cmd.add_argument("names", nargs="*")
         if action == "run":
             cmd.add_argument(
@@ -237,7 +296,7 @@ def execute(args):
     running = args.command == "run"
     if running:
         require(bool(args.names) != args.all, "use run NAME ... or run --all in a trusted project")
-    rows = plan(repo, args.state_dir, args.names, reader=args.reader)
+    rows = plan(repo, args.state_dir, args.names, reader=args.reader, with_deps=args.with_deps)
     report = []
     refresh = False
     for row in rows:
@@ -263,9 +322,15 @@ def execute(args):
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
             if not running:
                 print("  " + subprocess.list2cmdline(item["command"]))
+            if item["changed_dependencies"]:
+                print("  Changed prerequisites", ", ".join(item["changed_dependencies"]))
+            if item["waiting_for"] and running and not (args.with_deps or args.all):
+                print("  Include prerequisites with --with-deps")
             if item["blocked"]:
                 print("  Blocked by", ascii(item["blocked"]))
-            elif item["status"] == "stale":
+            elif item["status"] == "stale" and (
+                item["changed"] or not item["changed_dependencies"]
+            ):
                 print(
                     "  Changed",
                     ascii(item["changed"][:8]) if item["changed"] else "configuration or runtime",

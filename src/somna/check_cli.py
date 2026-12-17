@@ -125,6 +125,10 @@ def packet(r):
         lines.extend(["", "## Local responsibilities", ""])
         for task in r["responsibilities"]:
             lines.append(f"- {task['name']}  {task['status']}")
+            if task["waiting_for"]:
+                lines.append("  Waiting for " + ", ".join(task["waiting_for"]))
+            if task["changed_dependencies"]:
+                lines.append("  Changed prerequisites " + ", ".join(task["changed_dependencies"]))
     if r.get("plan_error"):
         lines.append("Unable to read responsibility state. Review somna.toml and local cache.")
     lines.extend(["", "## Changes since the previous scan", ""])
@@ -175,7 +179,12 @@ def emit(r, as_json):
     if len(r["issues"]) > 15:
         print("  Use --json or check --packet for all findings.")
     for task in r.get("responsibilities", []):
-        print(" ", task["name"], task["status"])
+        reason = ""
+        if task["waiting_for"]:
+            reason = "waiting for " + ", ".join(task["waiting_for"])
+        elif task["changed_dependencies"]:
+            reason = "changed prerequisites " + ", ".join(task["changed_dependencies"])
+        print(" ", task["name"], task["status"], reason)
     if r.get("plan_error"):
         print("  Cannot plan", literal(r["plan_error"]))
     print(LIMITS, flush=True)
