@@ -139,12 +139,29 @@ def cache_root(state_dir):
     return Path(state_dir)
 
 
-def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False, *, worktree=False, reader=None):
+def scan(
+    repo,
+    rev="HEAD",
+    scopes=(),
+    state_dir=None,
+    full=False,
+    *,
+    worktree=False,
+    reader=None,
+    observed=None,
+):
     require(worktree or reader is None, "--reader requires --worktree for scanning")
     require(not worktree or rev == "HEAD", "working files cannot be combined with a revision")
-    repo = workspace.root(repo) if worktree else Path(repo).resolve()
-    commit = resolve(repo, rev)
     scopes = selection(scopes)
+    if worktree:
+        if observed is None:
+            repo, commit, names = workspace.discover(repo)
+            files, payloads = workspace.snapshot(repo, scopes, KINDS, reader=reader, names=names)
+        else:
+            repo, commit, files, payloads = observed
+    else:
+        repo = Path(repo).resolve()
+        commit = resolve(repo, rev)
     identity = [str(repo), scopes] + (["worktree"] if worktree else [])
     state_path = cache_root(state_dir) / (digest(identity) + ".json")
     try:
@@ -159,9 +176,7 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False, *, worktree=Fa
     if old and (old.get("engine") != engine or old.get("identity") != identity):
         old = None
     previous = old["entries"] if old else {}
-    if worktree:
-        files, payloads = workspace.snapshot(repo, scopes, KINDS, reader=reader)
-    else:
+    if not worktree:
         files = inventory(repo, commit)
     entries, requests = {}, []
     reused, parsed, changed = [], [], []

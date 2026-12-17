@@ -112,6 +112,77 @@ def test_never_follow_link(repo, tmp_path, monkeypatch):
     assert report["issues"][0][2] == "unsupported"
 
 
+def test_shared_poll(repo, tmp_path, monkeypatch, capsys):
+    (repo / "somna.toml").write_text(
+        '[responsibilities.audit]\nrunner="unittest"\ntargets=["folder"]\ninputs=["a.py","README.md"]\n'
+    )
+    calls, reads = [], []
+    old_git = workspace.git
+    old_read = workspace.read_file
+
+    def counted_git(root, cmd, *args):
+        calls.append(cmd)
+        return old_git(root, cmd, *args)
+
+    def counted_read(root, path, *args):
+        reads.append(path)
+        return old_read(root, path, *args)
+
+    monkeypatch.setattr(workspace, "git", counted_git)
+    monkeypatch.setattr(workspace, "read_file", counted_read)
+    opts = ["--repo", str(repo / "folder"), "--state-dir", str(tmp_path), "--json"]
+    assert main(["check", "--worktree", *opts]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert calls == ["rev-parse", "ls-files"]
+    assert sorted(reads) == ["README.md", "a.py", "folder/target.txt", "somna.toml"]
+    for extra in [[], ["--scope", "README.md"]]:
+        assert main(["check", "--worktree", *opts, *extra]) == 0
+        row = json.loads(capsys.readouterr().out)
+        assert row["responsibilities"] == report["responsibilities"]
+    assert main(["plan", *opts]) == 2
+    assert json.loads(capsys.readouterr().out) == report["responsibilities"]
+
+
+def test_idle_backoff_and_same_stat_edit(repo, tmp_path, monkeypatch, capsys):
+    import os
+
+    delays = []
+    path = repo / "a.py"
+
+    def step(delay):
+        delays.append(delay)
+        if len(delays) == 3:
+            old = path.stat()
+            path.write_bytes(b"x =(")
+            os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+            assert path.stat().st_size == old.st_size
+        elif len(delays) == 5:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(check_cli.time, "sleep", step)
+    assert (
+        main(
+            [
+                "watch",
+                "--worktree",
+                "--json",
+                "--repo",
+                str(repo),
+                "--interval",
+                "2",
+                "--max-interval",
+                "7",
+                "--state-dir",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
+    assert delays == [2, 4, 7, 2, 4]
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert len(events) == 2 and events[-1]["issues"][0][2] == "syntax"
+
+
 def test_watcher_reports_only_changes(repo, tmp_path, capsys, monkeypatch):
     n = 0
 

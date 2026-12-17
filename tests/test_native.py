@@ -193,6 +193,21 @@ def test_failed_read_does_not_publish(project, reader, tmp_path, monkeypatch, ca
     assert before == {p: p.read_bytes() for p in state.iterdir()}
 
 
+def test_shared_scan_parser_limit_is_not_task_limit(project, reader, tmp_path, capsys):
+    (project / "big.py").write_bytes(b"a" * (workspace.LIMIT + 1))
+    (project / "somna.toml").write_text(
+        '[responsibilities.task]\nrunner="ruff"\ntargets=["big.py","docs"]\n'
+    )
+    opts = ["--repo", str(project), "--json", "--state-dir", str(tmp_path)]
+    for extra in [[], ["--reader", str(reader)]]:
+        assert main(["check", "--worktree", *opts, *extra]) == 2
+        result = json.loads(capsys.readouterr().out)
+        assert result["issues"][0][2] == "unsupported"
+        assert main(["plan", *opts, *extra]) == 2
+        assert result["responsibilities"] == json.loads(capsys.readouterr().out)
+        assert "big.py" not in result["responsibilities"][0]["blocked"]
+
+
 def test_runner_parity(project, reader, tmp_path, capsys):
     (project / "somna.toml").write_text(
         '[responsibilities.sample]\nrunner="unittest"\ntargets=["tests"]\ninputs=["a.py"]\n'

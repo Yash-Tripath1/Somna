@@ -18,6 +18,20 @@ def root(repo):
     return Path(os.fsdecode(path)).resolve()
 
 
+def discover(repo):
+    """One root, HEAD and visible path list for a single poll."""
+    raw = git(repo, "rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}")
+    top, _, oid = raw.rstrip(b"\r\n").rpartition(b"\n")
+    if not top or len(oid) != 40 or any(c not in b"0123456789abcdef" for c in oid):
+        raise ValueError("need a SHA-1 working tree with a commit")
+    directory = Path(os.fsdecode(top)).resolve()
+    return directory, oid.decode(), visible(directory)
+
+
+def visible(repo):
+    return git(repo, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+
+
 def included(path, scopes):
     return not scopes or any(path == s or path.startswith(s + "/") for s in scopes)
 
@@ -84,15 +98,32 @@ def requests(names, scopes, kinds):
             yield path, b"r"
 
 
-def snapshot(repo, scopes, kinds=None, *, reader=None):
-    names = git(repo, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
-    batch = requests(names, scopes, kinds)
+def snapshot(repo, scopes, kinds=None, *, reader=None, names=None, checked=None):
+    """Share hashes only within the same observation. Never use cached stat data across polls."""
+    files, payloads = {}, {}
+    if names is None:
+        names = visible(repo)
+    batch = []
+    for path, op in requests(names, scopes, kinds):
+        if checked is not None and op == b"r":
+            if path not in checked:
+                continue
+            meta = checked[path]
+            # Metadata-only paths and files above the parser cap need the task reader.
+            if meta and meta[0] != "unsupported":
+                files[path] = meta
+                continue
+        batch.append((path, op))
+    size = sum(meta[2] for meta in files.values())
     if reader is not None:
         from .native import collect
 
-        return collect(repo, reader, list(batch))
-    files, payloads = {}, {}
-    size = 0
+        if batch:
+            extra, payloads = collect(repo, reader, batch)
+            if size + sum(v[2] for v in extra.values() if v and v[2] > 0) > MAX_BYTES:
+                raise ValueError("working inputs exceed 64 MiB. Narrow the selection")
+            files.update(extra)
+        return files, payloads
     for path, op in batch:
         info = inspect_path(repo, path)
         if info is None:

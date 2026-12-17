@@ -6,7 +6,8 @@ import time
 from pathlib import Path
 
 from . import native, tasks, workspace
-from .monitor import resolve, scan
+from .checks import KINDS
+from .monitor import resolve, scan, selection
 
 LIMITS = (
     "Python compilation, TOML parsing and simple relative "
@@ -41,6 +42,11 @@ def add_commands(commands):
             cmd.add_argument("--full", action="store_true", help="rebuild all parser results")
             cmd.add_argument("--packet", type=Path, help="new Markdown investigation file")
         else:
+            cmd.add_argument(
+                "--max-interval",
+                type=interval,
+                help="double idle poll delay up to this many seconds, reset on change",
+            )
             cmd.add_argument(
                 "--interval", type=interval, default=10, help="poll seconds, default 10"
             )
@@ -176,6 +182,13 @@ def emit(r, as_json):
 
 
 def inspect(args):
+    observed = None
+    if args.worktree:
+        root, commit, names = workspace.discover(args.repo)
+        files, payloads = workspace.snapshot(
+            root, selection(args.scope), KINDS, reader=args.reader, names=names
+        )
+        observed = (root, commit, files, payloads)
     result = scan(
         args.repo,
         getattr(args, "rev", "HEAD"),
@@ -184,13 +197,19 @@ def inspect(args):
         getattr(args, "full", False),
         worktree=args.worktree,
         reader=args.reader,
+        observed=observed,
     )
     if args.worktree:
-        root = workspace.root(args.repo)
         if (root / tasks.CONFIG).exists():
             try:
                 result["responsibilities"] = [
-                    tasks.public(r) for r in tasks.plan(root, args.state_dir, reader=args.reader)
+                    tasks.public(r)
+                    for r in tasks.plan(
+                        root,
+                        args.state_dir,
+                        reader=args.reader,
+                        observation=(names, files, payloads.get(tasks.CONFIG)),
+                    )
                 ]
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 result["plan_error"] = str(exc)
@@ -214,8 +233,13 @@ def execute(args):
         emit(result, args.json)
         return 2 if result["issues"] or result.get("plan_error") else 0
     last = None
+    delay = args.interval
+    maximum = args.max_interval or delay
+    if maximum < delay:
+        raise ValueError("--max-interval must be at least --interval")
     try:
         while True:
+            previous = last
             if args.worktree:
                 try:
                     result = inspect(args)
@@ -229,7 +253,8 @@ def execute(args):
                             flush=True,
                         )
                         last = signature
-                    time.sleep(args.interval)
+                    delay = args.interval
+                    time.sleep(delay)
                     continue
                 signature = (
                     result["commit"],
@@ -245,6 +270,7 @@ def execute(args):
                 if last != head:
                     emit(scan(args.repo, head, args.scope, args.state_dir), args.json)
                     last = head
-            time.sleep(args.interval)
+            delay = min(delay * 2, maximum) if last == previous else args.interval
+            time.sleep(delay)
     except KeyboardInterrupt:
         return 0

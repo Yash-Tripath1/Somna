@@ -21,11 +21,14 @@ CONFIG = "somna.toml"
 RUNNERS = ("pytest", "unittest", "ruff")
 
 
-def config(repo):
-    info = workspace.inspect_path(repo, CONFIG)
-    require(info and info.st_size <= 65536, "need a regular somna.toml up to 64 KiB")
+def config(repo, raw=None):
+    if raw is None:
+        info = workspace.inspect_path(repo, CONFIG)
+        require(info and info.st_size <= 65536, "need a regular somna.toml up to 64 KiB")
+        raw = workspace.read_file(repo, CONFIG, info, 65536)
+    require(len(raw) <= 65536, "somna.toml exceeds 64 KiB")
     try:
-        data = tomllib.loads(workspace.read_file(repo, CONFIG, info, 65536).decode("utf8"))
+        data = tomllib.loads(raw.decode("utf8"))
     except RecursionError as exc:
         raise ValueError("invalid somna.toml") from exc
     require(set(data) == {"responsibilities"}, "expected [responsibilities.NAME] in somna.toml")
@@ -81,13 +84,17 @@ def runtime(runner):
     return [sys.executable, platform.python_version(), platform.system(), version]
 
 
-def plan(repo, state_dir=None, names=(), *, reader=None):
-    specs = config(repo)
+def plan(repo, state_dir=None, names=(), *, reader=None, observation=None):
+    inventory, checked, raw = observation if observation is not None else (None, None, None)
+    specs = config(repo, raw)
     selected = list(dict.fromkeys(names or specs))
     require(all(name in specs for name in selected), "unknown responsibility")
     paths = {name: specs[name]["inputs"] + specs[name]["targets"] for name in selected}
-    files, _ = workspace.snapshot(repo, selection(sum(paths.values(), [])), reader=reader)
+    files, _ = workspace.snapshot(
+        repo, selection(sum(paths.values(), [])), reader=reader, names=inventory, checked=checked
+    )
     plans = []
+    runtimes = {}
     for name in selected:
         spec = specs[name]
         path = cache_root(state_dir) / ("task-" + digest([str(repo), name]) + ".json")
@@ -97,7 +104,9 @@ def plan(repo, state_dir=None, names=(), *, reader=None):
         changed = sorted(p for p in inputs.keys() | prior.keys() if inputs.get(p) != prior.get(p))
         blocked = [s for s in paths[name] if not any(workspace.included(p, [s]) for p in inputs)]
         blocked.extend(p for p, v in inputs.items() if v[0] == "unsupported")
-        env = runtime(spec["runner"])
+        if spec["runner"] not in runtimes:
+            runtimes[spec["runner"]] = runtime(spec["runner"])
+        env = runtimes[spec["runner"]]
         if env[-1] is None:
             blocked.append("missing " + spec["runner"] + " in active Python environment")
         fingerprint = digest(["task/3", spec, command(spec), env, inputs])
