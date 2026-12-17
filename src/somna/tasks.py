@@ -81,12 +81,12 @@ def runtime(runner):
     return [sys.executable, platform.python_version(), platform.system(), version]
 
 
-def plan(repo, state_dir=None, names=()):
+def plan(repo, state_dir=None, names=(), *, reader=None):
     specs = config(repo)
     selected = list(dict.fromkeys(names or specs))
     require(all(name in specs for name in selected), "unknown responsibility")
     paths = {name: specs[name]["inputs"] + specs[name]["targets"] for name in selected}
-    files, _ = workspace.snapshot(repo, selection(sum(paths.values(), [])))
+    files, _ = workspace.snapshot(repo, selection(sum(paths.values(), [])), reader=reader)
     plans = []
     for name in selected:
         spec = specs[name]
@@ -100,7 +100,7 @@ def plan(repo, state_dir=None, names=()):
         env = runtime(spec["runner"])
         if env[-1] is None:
             blocked.append("missing " + spec["runner"] + " in active Python environment")
-        fingerprint = digest(["task/2", spec, command(spec), env, inputs])
+        fingerprint = digest(["task/3", spec, command(spec), env, inputs])
         if blocked:
             status = "blocked"
         elif not old:
@@ -112,6 +112,7 @@ def plan(repo, state_dir=None, names=()):
         plans.append(
             dict(
                 name=name,
+                reader="native" if reader else "python",
                 status=status,
                 runner=spec["runner"],
                 command=command(spec),
@@ -131,9 +132,9 @@ def public(row):
     return {k: v for k, v in row.items() if k not in ("files", "state")}
 
 
-def run_one(repo, state_dir, name, force=False, row=None):
+def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
     if row is None:
-        row = plan(repo, state_dir, [name])[0]
+        row = plan(repo, state_dir, [name], reader=reader)[0]
     if row["status"] == "blocked" or row["status"] == "passed" and not force:
         return dict(public(row), ran=False)
     # A cancelled or interrupted rerun must not leave the older pass in force.
@@ -174,7 +175,7 @@ def run_one(repo, state_dir, name, force=False, row=None):
         status = "unconfirmed"
     elapsed = round(time.monotonic() - start, 3)
     try:
-        after = plan(repo, state_dir, [name])[0]
+        after = plan(repo, state_dir, [name], reader=reader)[0]
         if after["blocked"] or after["fingerprint"] != row["fingerprint"]:
             status = "unstable"
     except (OSError, ValueError):
@@ -211,6 +212,9 @@ def add_commands(commands):
         cmd.add_argument("--repo", type=Path, default=Path("."))
         cmd.add_argument("--state-dir", type=Path)
         cmd.add_argument("--json", action="store_true")
+        cmd.add_argument(
+            "--reader", type=Path, help="absolute path to the trusted Somna reader binary"
+        )
         cmd.add_argument("names", nargs="*")
         if action == "run":
             cmd.add_argument(
@@ -224,14 +228,21 @@ def execute(args):
     running = args.command == "run"
     if running:
         require(bool(args.names) != args.all, "use run NAME ... or run --all in a trusted project")
-    rows = plan(repo, args.state_dir, args.names)
+    rows = plan(repo, args.state_dir, args.names, reader=args.reader)
     report = []
     refresh = False
     for row in rows:
         if running:
             if not args.json:
                 print("Checking", row["name"], flush=True)
-            item = run_one(repo, args.state_dir, row["name"], args.force, None if refresh else row)
+            item = run_one(
+                repo,
+                args.state_dir,
+                row["name"],
+                args.force,
+                None if refresh else row,
+                reader=args.reader,
+            )
             refresh = refresh or item["ran"]
         else:
             item = public(row)

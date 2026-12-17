@@ -1,8 +1,8 @@
 # Somna checks these inputs on disk. Only "somna run" executes a runner.
 [responsibilities.scanner]
 runner = "pytest"
-targets = ["tests/test_monitor.py", "tests/test_workspace.py"]
-inputs = ["src/somna", "pyproject.toml", "uv.lock"]
+targets = ["tests/test_monitor.py", "tests/test_workspace.py", "tests/test_native.py"]
+inputs = ["src/somna", "tools/native", "pyproject.toml", "uv.lock"]
 
 [responsibilities.lint]
 runner = "ruff"
@@ -12,5 +12,5 @@ inputs = ["pyproject.toml", "uv.lock"]
 [responsibilities.suite]
 runner = "pytest"
 targets = ["tests"]
-inputs = ["src/somna", "pyproject.toml", "uv.lock", "experiments", "docs", "somna.toml"]
+inputs = ["src/somna", "pyproject.toml", "uv.lock", "experiments", "docs", "somna.toml", "tools/native"]
 timeout = 600

@@ -34,6 +34,7 @@ def build(output):
             "sources",
             "checks",
             "monitor",
+            "native",
             "check_cli",
             "workspace",
             "tasks",

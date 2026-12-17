@@ -6,6 +6,7 @@ import os
 import platform
 import re
 import tempfile
+import time
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
@@ -104,7 +105,15 @@ def persist(path, body):
             temp.unlink(missing_ok=True)
             raise
     try:
-        os.replace(temp, path)
+        # Windows may briefly deny replacement while another process has the state open.
+        for attempt in range(7):
+            try:
+                os.replace(temp, path)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 6:
+                    raise
+                time.sleep(0.005 * 2**attempt)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -130,7 +139,8 @@ def cache_root(state_dir):
     return Path(state_dir)
 
 
-def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False, *, worktree=False):
+def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False, *, worktree=False, reader=None):
+    require(worktree or reader is None, "--reader requires --worktree for scanning")
     require(not worktree or rev == "HEAD", "working files cannot be combined with a revision")
     repo = workspace.root(repo) if worktree else Path(repo).resolve()
     commit = resolve(repo, rev)
@@ -144,11 +154,13 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False, *, worktree=Fa
             raise
         old = None
     engine = [VERSION, platform.python_implementation(), platform.python_version()]
+    if worktree:
+        engine.append("working-inputs/2")
     if old and (old.get("engine") != engine or old.get("identity") != identity):
         old = None
     previous = old["entries"] if old else {}
     if worktree:
-        files, payloads = workspace.snapshot(repo, scopes, KINDS)
+        files, payloads = workspace.snapshot(repo, scopes, KINDS, reader=reader)
     else:
         files = inventory(repo, commit)
     entries, requests = {}, []
@@ -210,6 +222,7 @@ def scan(repo, rev="HEAD", scopes=(), state_dir=None, full=False, *, worktree=Fa
     return dict(
         commit=commit,
         worktree=worktree,
+        reader=("native" if reader else "python") if worktree else "git",
         baseline=old["commit"] if old else None,
         engine=engine,
         scopes=scopes,

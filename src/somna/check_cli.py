@@ -5,7 +5,7 @@ import json
 import time
 from pathlib import Path
 
-from . import tasks, workspace
+from . import native, tasks, workspace
 from .monitor import resolve, scan
 
 LIMITS = (
@@ -27,6 +27,9 @@ def add_commands(commands):
         )
         cmd.add_argument("--state-dir", type=Path, help="trusted local cache directory")
         cmd.add_argument("--json", action="store_true", help="machine-readable report")
+        cmd.add_argument(
+            "--reader", type=Path, help="absolute path to trusted Somna reader for --worktree"
+        )
         spec = cmd.add_mutually_exclusive_group()
         spec.add_argument(
             "--worktree",
@@ -75,6 +78,8 @@ def packet(r):
         "# Somna investigation",
         "",
         ("Working files at HEAD " if r["worktree"] else "Commit ") + r["commit"],
+        "",
+        "Reader " + r["reader"],
         "",
         "Previous scan " + (r["baseline"] or "none"),
         "",
@@ -147,7 +152,12 @@ def emit(r, as_json):
     if as_json:
         print(json.dumps(r, sort_keys=True), flush=True)
         return
-    print("Somna", "worktree" if r["worktree"] else "commit", r["commit"][:12], summary(r))
+    print(
+        "Somna",
+        "worktree (" + r["reader"] + ")" if r["worktree"] else "commit",
+        r["commit"][:12],
+        summary(r),
+    )
     if r["baseline"]:
         print(
             f"Since {r['baseline'][:12]}  {len(r['changed'])} changed or new, "
@@ -173,13 +183,14 @@ def inspect(args):
         args.state_dir,
         getattr(args, "full", False),
         worktree=args.worktree,
+        reader=args.reader,
     )
     if args.worktree:
         root = workspace.root(args.repo)
         if (root / tasks.CONFIG).exists():
             try:
                 result["responsibilities"] = [
-                    tasks.public(r) for r in tasks.plan(root, args.state_dir)
+                    tasks.public(r) for r in tasks.plan(root, args.state_dir, reader=args.reader)
                 ]
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 result["plan_error"] = str(exc)
@@ -187,6 +198,10 @@ def inspect(args):
 
 
 def execute(args):
+    if args.reader is not None:
+        if args.command in ("check", "watch") and not args.worktree:
+            raise ValueError("--reader requires --worktree for scanning")
+        native.executable(args.reader)
     if args.command in ("plan", "run"):
         return tasks.execute(args)
     if args.command == "check":

@@ -121,6 +121,35 @@ def test_watch(history, tmp_path, monkeypatch, capsys):
     assert [json.loads(line)["commit"] for line in capsys.readouterr().out.splitlines()] == ids[:2]
 
 
+def test_state_replace_retries_only_transient_windows_errors(tmp_path, monkeypatch):
+    from somna import monitor
+
+    target = tmp_path / "state.json"
+    monitor.persist(target, {"id": 1})
+    replace = monitor.os.replace
+    attempts = []
+
+    def busy(src, dst):
+        attempts.append(1)
+        if len(attempts) == 1:
+            err = PermissionError("busy")
+            err.winerror = 32
+            raise err
+        replace(src, dst)
+
+    monkeypatch.setattr(monitor.os, "replace", busy)
+    monitor.persist(target, {"id": 2})
+    assert monitor.load(target) == {"id": 2} and len(attempts) == 2
+
+    def denied(src, dst):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(monitor.os, "replace", denied)
+    with pytest.raises(PermissionError):
+        monitor.persist(target, {"id": 3})
+    assert monitor.load(target) == {"id": 2} and list(tmp_path.iterdir()) == [target]
+
+
 def test_labels_and_line_moves(tmp_path, monkeypatch):
     from somna import monitor
 

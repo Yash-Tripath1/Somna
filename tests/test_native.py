@@ -1,13 +1,15 @@
 """Protocol tests always run. Native execution is enabled by an explicit test binary."""
 
 import hashlib
+import json
 import os
 import subprocess
 
 import pytest
 
-from somna import native, workspace
+from somna import check_cli, native, workspace
 from somna.checks import KINDS
+from somna.cli import main
 from somna.sources import git
 
 
@@ -108,3 +110,96 @@ def test_helper_rejects_bad_request(project, reader):
         timeout=10,
     )
     assert result.returncode != 0
+
+
+def test_cli_rejects_invalid_helper(project, tmp_path, capsys):
+    args = [
+        "check",
+        "--repo",
+        str(project),
+        "--reader",
+        "reader.exe",
+        "--state-dir",
+        str(tmp_path / "state"),
+    ]
+    assert main(args) == 1
+    assert "--worktree" in capsys.readouterr().err
+    assert main([*args, "--worktree"]) == 1
+    assert "absolute" in capsys.readouterr().err
+    assert not (tmp_path / "state").exists()
+
+
+def test_native_watch_and_cache(project, reader, tmp_path, monkeypatch, capsys):
+    args = ["--worktree", "--repo", str(project), "--state-dir", str(tmp_path / "state"), "--json"]
+    assert main(["check", *args]) == 0
+    baseline = json.loads(capsys.readouterr().out)
+    step = 0
+
+    def edit(_):
+        nonlocal step
+        step += 1
+        if step == 1:
+            (project / "a.py").unlink()
+        elif step == 2:
+            (project / "a.py").write_text("pass")
+        else:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(check_cli.time, "sleep", edit)
+    assert main(["watch", *args, "--reader", str(reader)]) == 0
+    reports = [json.loads(s) for s in capsys.readouterr().out.splitlines()]
+    assert len(reports) == 3
+    assert reports[0]["reader"] == "native" and reports[0]["evidence"] == baseline["evidence"]
+    assert reports[0]["parsed"] == []
+    assert reports[1]["added"] == [["docs/note.md", 1, "missing-link", "a.py"]]
+    assert reports[2]["cleared"] == reports[1]["added"]
+
+
+def test_failed_read_does_not_publish(project, reader, tmp_path, monkeypatch, capsys):
+    args = [
+        "check",
+        "--worktree",
+        "--repo",
+        str(project),
+        "--reader",
+        str(reader),
+        "--state-dir",
+        str(tmp_path / "state"),
+        "--json",
+    ]
+    assert main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    state = tmp_path / "state"
+    before = {p: p.read_bytes() for p in state.iterdir()}
+    (project / "a.py").write_text("def invalid(")
+
+    def bad(*args):
+        raise ValueError("reader failed")
+
+    monkeypatch.setattr(native, "collect", bad)
+    assert main(args) == 1
+    assert "reader failed" in capsys.readouterr().err
+    assert report["reader"] == "native"
+    assert before == {p: p.read_bytes() for p in state.iterdir()}
+
+
+def test_runner_parity(project, reader, tmp_path, capsys):
+    (project / "somna.toml").write_text(
+        '[responsibilities.sample]\nrunner="unittest"\ntargets=["tests"]\ninputs=["a.py"]\n'
+    )
+    (project / "tests").mkdir()
+    (project / "tests/test_case.py").write_text(
+        "import unittest\nclass T(unittest.TestCase):\n def test_one(self): pass\n"
+    )
+
+    def invoke(*args):
+        rc = main([*args, "--repo", str(project), "--json", "--state-dir", str(tmp_path / "state")])
+        return rc, json.loads(capsys.readouterr().out)[0]
+
+    code, r = invoke("run", "sample", "--reader", str(reader))
+    assert code == 0 and r["ran"] and r["reader"] == "native"
+    code, again = invoke("run", "sample")
+    assert code == 0 and not again["ran"] and r["fingerprint"] == again["fingerprint"]
+    (project / "a.py").write_text("x=1")
+    code, changed = invoke("plan", "--reader", str(reader))
+    assert code == 2 and changed["status"] == "stale" and changed["changed"] == ["a.py"]
