@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from somna import check_cli
+from somna import check_cli, workspace
 from somna.cli import main
 from somna.monitor import scan
 from somna.sources import git
@@ -59,6 +59,30 @@ def test_disk_mode(repo, tmp_path):
         scan(repo, worktree=True, full=True, state_dir=tmp_path)["evidence"]
         == current()["evidence"]
     )
+
+
+def test_replaced_while_open(repo, monkeypatch):
+    from types import SimpleNamespace
+
+    source = workspace.inspect_path(repo, "a.py")
+    other = SimpleNamespace(st_ino=source.st_ino + 1, st_dev=source.st_dev)
+    monkeypatch.setattr(workspace, "inspect_path", lambda *_: other)
+    with pytest.raises(ValueError, match="changed during scan"):
+        workspace.read_file(repo, "a.py", source, 1024)
+
+
+def test_same_size_replacement_before_open(repo):
+    import os
+
+    name = repo / "a.py"
+    original = name.stat()
+    replacement = repo / "other.py"
+    replacement.write_bytes(b"1+23")
+    os.utime(replacement, ns=(original.st_atime_ns, original.st_mtime_ns))
+    replacement.replace(name)
+    assert name.stat().st_mtime_ns == original.st_mtime_ns
+    with pytest.raises(ValueError, match="replaced during scan"):
+        workspace.read_file(repo, "a.py", original, 1024)
 
 
 def test_never_follow_link(repo, tmp_path, monkeypatch):

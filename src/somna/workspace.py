@@ -44,32 +44,61 @@ def inspect_path(repo, path):
 
 
 def read_file(repo, path, info, limit):
+    def unchanged(current):
+        return (
+            current
+            and os.path.samestat(info, current)
+            and current.st_mode == info.st_mode
+            and current.st_size == info.st_size
+            and current.st_mtime_ns == info.st_mtime_ns
+            and current.st_ctime_ns == info.st_ctime_ns
+        )
+
     with (repo / path).open("rb") as stream:
-        if not os.path.samestat(info, os.fstat(stream.fileno())):
+        if not unchanged(os.fstat(stream.fileno())):
             raise ValueError("working file replaced during scan, retry")
-        raw = stream.read(limit + 1)
-        after = os.fstat(stream.fileno())
-    if len(raw) != info.st_size or after.st_mtime_ns != info.st_mtime_ns or len(raw) > limit:
-        raise ValueError("working file changed during scan, retry")
+        raw = stream.read(min(limit, info.st_size) + 1)
+        if (
+            len(raw) != info.st_size
+            or len(raw) > limit
+            or not unchanged(os.fstat(stream.fileno()))
+            or not unchanged(inspect_path(repo, path))
+        ):
+            raise ValueError("working file changed during scan, retry")
     return raw
 
 
-def snapshot(repo, scopes, kinds=None):
-    names = git(repo, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
-    files, payloads = {}, {}
-    size = 0
+def requests(names, scopes, kinds):
     for name in sorted(set(names.split(b"\0"))):
         if not name or name.endswith(b"/"):
             continue
         path = name.decode("utf8", "surrogateescape")
-        if not kinds and not included(path, scopes):
-            continue
+        if kinds:
+            yield (
+                path,
+                b"s"
+                if included(path, scopes) and PurePosixPath(path).suffix.lower() in kinds
+                else b"?",
+            )
+        elif included(path, scopes):
+            yield path, b"r"
+
+
+def snapshot(repo, scopes, kinds=None, *, reader=None):
+    names = git(repo, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    batch = requests(names, scopes, kinds)
+    if reader is not None:
+        from .native import collect
+
+        return collect(repo, reader, list(batch))
+    files, payloads = {}, {}
+    size = 0
+    for path, op in batch:
         info = inspect_path(repo, path)
         if info is None:
             continue
-        if not included(path, scopes) or kinds and PurePosixPath(path).suffix.lower() not in kinds:
-            if kinds:
-                files[path] = None
+        if op == b"?":
+            files[path] = None
             continue
         limit = LIMIT if kinds else MAX_BYTES
         if not info or info.st_size > limit:
