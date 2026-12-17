@@ -1,0 +1,159 @@
+{
+  "base": "0a709ecd12218d0d4e2db65c1cf4ceba9cb7ea95",
+  "candidate": "b3b735a5e850a630bce388a4c29cb31def9c0355",
+  "python": "3.11.9",
+  "platform": "Windows",
+  "git": "git version 2.53.0.windows.2",
+  "python_reader": {
+    "before": {
+      "git": 5,
+      "guarded_reads": 166,
+      "distinct": 95
+    },
+    "after": {
+      "git": 2,
+      "guarded_reads": 95,
+      "distinct": 95
+    },
+    "poll": {
+      "ms": [
+        {
+          "before": 229.595,
+          "after": 115.451
+        },
+        {
+          "after": 123.51,
+          "before": 227.513
+        },
+        {
+          "before": 254.345,
+          "after": 114.168
+        },
+        {
+          "after": 115.793,
+          "before": 224.772
+        },
+        {
+          "before": 235.893,
+          "after": 118.146
+        },
+        {
+          "after": 137.292,
+          "before": 273.301
+        }
+      ],
+      "median_ms": {
+        "before": 232.744,
+        "after": 116.96950000000001
+      },
+      "faster_pairs": 6
+    },
+    "check": {
+      "ms": [
+        {
+          "before": 532.824,
+          "after": 435.063
+        },
+        {
+          "after": 396.642,
+          "before": 605.199
+        },
+        {
+          "before": 572.461,
+          "after": 412.865
+        },
+        {
+          "after": 418.979,
+          "before": 521.195
+        },
+        {
+          "before": 565.088,
+          "after": 426.294
+        },
+        {
+          "after": 430.974,
+          "before": 546.694
+        }
+      ],
+      "median_ms": {
+        "before": 555.891,
+        "after": 422.63649999999996
+      },
+      "faster_pairs": 6
+    }
+  },
+  "native_reader": {
+    "before": {
+      "git": 5
+    },
+    "after": {
+      "git": 2
+    },
+    "poll": {
+      "ms": [
+        {
+          "before": 270.741,
+          "after": 149.476
+        },
+        {
+          "after": 158.059,
+          "before": 274.718
+        },
+        {
+          "before": 295.268,
+          "after": 147.271
+        },
+        {
+          "after": 148.543,
+          "before": 348.997
+        },
+        {
+          "before": 259.792,
+          "after": 148.368
+        },
+        {
+          "after": 135.381,
+          "before": 250.068
+        }
+      ],
+      "median_ms": {
+        "before": 272.72950000000003,
+        "after": 148.4555
+      },
+      "faster_pairs": 6
+    },
+    "check": {
+      "ms": [
+        {
+          "before": 557.656,
+          "after": 396.57
+        },
+        {
+          "after": 405.309,
+          "before": 547.154
+        },
+        {
+          "before": 561.177,
+          "after": 411.724
+        },
+        {
+          "after": 400.029,
+          "before": 526.155
+        },
+        {
+          "before": 587.478,
+          "after": 728.034
+        },
+        {
+          "after": 498.31,
+          "before": 891.758
+        }
+      ],
+      "median_ms": {
+        "before": 559.4165,
+        "after": 408.5165
+      },
+      "faster_pairs": 5
+    }
+  }
+}
