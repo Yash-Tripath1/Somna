@@ -1,0 +1,80 @@
+{
+  "head": "6d04ee8c62a709e38babb41cfc2605ed198c5e0c",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "python": "3.11.9",
+  "collection": {
+    "files": 41,
+    "bytes": 467440,
+    "rounds_ms": [
+      {
+        "python": 50.157,
+        "hybrid": 57.503
+      },
+      {
+        "hybrid": 54.895,
+        "python": 46.984
+      },
+      {
+        "python": 46.279,
+        "hybrid": 54.705
+      },
+      {
+        "hybrid": 55.391,
+        "python": 49.979
+      },
+      {
+        "python": 48.853,
+        "hybrid": 54.083
+      },
+      {
+        "hybrid": 57.72,
+        "python": 50.043
+      }
+    ],
+    "median_ms": {
+      "python": 49.416,
+      "hybrid": 55.143
+    },
+    "hybrid_wins": 0
+  },
+  "cli": {
+    "files": 70,
+    "links": 64,
+    "tasks": [
+      "lint",
+      "scanner",
+      "suite"
+    ],
+    "rounds_ms": [
+      {
+        "python": 540.586,
+        "hybrid": 568.658
+      },
+      {
+        "hybrid": 544.393,
+        "python": 516.321
+      },
+      {
+        "python": 521.647,
+        "hybrid": 552.497
+      },
+      {
+        "hybrid": 521.155,
+        "python": 650.13
+      },
+      {
+        "python": 556.431,
+        "hybrid": 622.119
+      },
+      {
+        "hybrid": 529.502,
+        "python": 563.666
+      }
+    ],
+    "median_ms": {
+      "python": 548.509,
+      "hybrid": 548.445
+    },
+    "hybrid_wins": 2
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "head": "6d04ee8c62a709e38babb41cfc2605ed198c5e0c",
+  "python": "3.11.9",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "files": 41,
+  "bytes": 467440,
+  "rounds_ms": [
+    {
+      "cap_plus_one": 727.066,
+      "size_plus_one": 57.897
+    },
+    {
+      "size_plus_one": 57.976,
+      "cap_plus_one": 741.197
+    },
+    {
+      "cap_plus_one": 665.651,
+      "size_plus_one": 53.982
+    },
+    {
+      "size_plus_one": 52.973,
+      "cap_plus_one": 692.861
+    },
+    {
+      "cap_plus_one": 680.405,
+      "size_plus_one": 52.228
+    },
+    {
+      "size_plus_one": 49.883,
+      "cap_plus_one": 653.325
+    }
+  ],
+  "median_ms": {
+    "cap_plus_one": 686.633,
+    "size_plus_one": 53.477
+  }
+}
