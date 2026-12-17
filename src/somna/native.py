@@ -72,9 +72,12 @@ def collect(repo, reader, requests):
         payload.extend(record(path, op))
         if len(payload) > MAX_REQUEST:
             raise ValueError("native path request exceeds 8 MiB")
-    proc = subprocess.run(
-        [str(binary)], cwd=repo, input=bytes(payload), capture_output=True, timeout=30
-    )
+    try:
+        proc = subprocess.run(
+            [str(binary)], cwd=repo, input=bytes(payload), capture_output=True, timeout=30
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("native reader timed out after 30 seconds") from exc
     if proc.returncode:
         detail = proc.stderr[:400].decode("utf8", "replace").strip()
         raise ValueError(f"native read failed ({proc.returncode}): {detail}")

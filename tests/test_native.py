@@ -13,6 +13,16 @@ from somna.cli import main
 from somna.sources import git
 
 
+def test_timeout_is_retriable(monkeypatch, tmp_path):
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+    monkeypatch.setattr(native, "executable", lambda x: x)
+    monkeypatch.setattr(subprocess, "run", timeout)
+    with pytest.raises(ValueError, match="timed out"):
+        native.collect(tmp_path, "reader", [])
+
+
 def test_protocol():
     data = b"a\0b\n"
     raw = native.MAGIC + b"sa.py\0\1" + len(data).to_bytes(8, "little") + data

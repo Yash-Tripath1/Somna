@@ -14,6 +14,8 @@ Run check again after committing. A second scan at the same revision compares th
 
 ## Controls
 
+- The optional [Rust reader](../tools/native/README.md) handles working files with an explicitly supplied executable. The default Python reader needs no Rust installation. A read failure aborts the scan. Watch reports the error and retries. A failing task plan is surfaced separately from static checks.
+
 - Add --worktree to check or watch for on-disk edits, including staged files as currently saved, deletions and nonignored untracked files. This has its own cache. A staged version superseded by an unstaged edit is invisible. Use a repository with at least one commit. Do not combine with --rev.
 - Worktree watch polls periodically, hashes selected files each time and prints changes. It retries transient scan errors. A poll can miss short-lived edits, and a filesystem scan is not atomic. Named [responsibilities](responsibilities.md) appear automatically when the repository has somna.toml. Watch never launches a test. Scanning a narrow scope still checks the project-wide plan.
 

@@ -1,25 +1,40 @@
-# Rust file reader pilot
+# Native working file collection
 
-This experiment is isolated from the shipping CLI. Python discovers the scanner responsibility's files through Git and hashes each file with SHA-256. A short-lived Rust helper reads the files and returns binary frames in input order. The comparator uses Somna's existing workspace.snapshot. Neither arm runs tests.
+Somna 0.7.0 has an optional Rust helper. Python still selects Git-visible names, computes SHA-256, checks links, compares evidence and launches runners. The helper receives a bounded list of relative names through stdin and sends file data through a local pipe. It has no package dependencies. Nothing is installed globally.
 
-From a trusted, stationary Somna checkout with Rust and the Python project environment available, run from the repository root on Windows
+## Try it in a trusted checkout
 
-```sh
-rustc --edition=2021 -O -D warnings tools/native/read.rs -o results/read.exe
-uv run python tools/native/probe.py results/read.exe
+The tested combination is Windows x64, Rust 1.85.1 with the GNU toolchain, Git and Python 3.11.9. A Linux x86-64 implementation requires /proc/self/fd and needs separate validation. Other systems can use the default Python reader. From the root of Somna run in PowerShell
+
+```powershell
+uv sync --locked
+python tools/native/build.py
+$reader = (Resolve-Path dist/somna-reader.exe).Path
+uv run somna check --worktree --reader $reader
+uv run somna plan --reader $reader
+uv run somna watch --worktree --reader $reader
 ```
 
-Create results first if absent. The helper needs no Cargo dependencies. One warm-up per arm establishes a reference. Each run then alternates arm order over six pairs. Timings include Git discovery, file I/O, Python hashing and the hybrid process and pipe overhead. The probe stops on any mismatch with the initial path, mode, length and digest mapping.
+Stop watch with Ctrl+C. To test the native code and exercise Somna's own responsibilities, run
 
-## First local measurements
+```powershell
+$env:SOMNA_TEST_READER = $reader
+uv run somna run --all --force --reader $reader
+uv run python tools/native/probe.py $reader
+```
 
-Windows, GNU Rust 1.85.1, Python 3.11.9, Somna f5ae554. Both runs covered 33 identical files totaling 432,262 bytes. The new pilot files are outside the scanner responsibility's inputs.
+The build script compiles and runs standalone Rust tests before replacing the binary in dist. On Linux use dist/somna-reader. The portable Python file also accepts --reader. The helper must be supplied separately. The test environment variable is for integration tests only. The CLI never selects a binary from project configuration, an environment variable or PATH. A reader is executable code. Use only an absolute path to your trusted build. Only run project tests on projects you trust.
 
-| Run | Python median ms | Hybrid median ms | Faster pairs | Mismatches |
-|---|---:|---:|---:|---:|
-| A | 577.76 | 57.97 | 6/6 | 0 |
-| B | 469.37 | 53.58 | 6/6 | 0 |
+## File and evidence rules
 
-These measurements cover input collection alone. Python performs extra file identity checks. The helper checks length and modification time but lacks equivalent protection against concurrent replacement. It rejects links, nonregular files, missing paths and non-UTF-8 names. Use only on a quiet trusted checkout. The pipe carries file contents in memory and has a 64 MiB aggregate payload limit. Do not use this pilot to authorize skipping tests.
+- Git determines the tracked and nonignored untracked names. A missing path before inspection is absent. Unsupported file types, links and oversize selected files are flagged. A metadata-only path can count for link existence without fetching a body.
+- Windows opens each component without traversing reparse points and keeps read handles with read-only sharing through the individual read. File identity includes the volume and 128-bit [file identifier](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info). The Linux implementation uses pinned directory descriptors, no-follow opens and device, inode and change time.
+- The reader compares initial, opened and post-read metadata, including size, modification time and executable mode. A final lookup repeats resolution from the root. Both Python and Rust reject a detected replacement. These checks reduce accidental races. No per-file reader makes a whole checkout atomic or safe against malicious concurrent modification.
+- Protocol SOMNA1 echoes each operation and path in order. UTF-8 request bytes are capped at 8 MiB. Payloads are capped at 64 MiB per batch and 1 MiB per parser file. A partial result, wrong frame or helper failure cannot be accepted as a snapshot. The helper runs with a 30-second timeout. A failure requires a successful retry, or a new invocation without --reader. Committed reads continue to use Git.
+- A matching input fingerprint can be reused across readers. A task whose inputs changed during execution cannot establish a pass. Changes outside declared inputs, ignored files and changes that revert between reads can still escape detection.
 
-Before integration, match file identity safeguards, test edits during reads and compare against an optimized Python reader on more than one machine.
+## Measuring the effect
+
+The probe runs one warm-up per arm followed by six alternating pairs on a quiet checkout. First it compares the complete scanner responsibility input map, including names, modes, lengths and SHA-256. Then it starts a new Python CLI for each check with separate warm state directories. It compares evidence digests, findings, counts, commit and all task fingerprints. A mismatch stops the comparison. Do not edit inputs or run another timing trial concurrently. Check output times include interpreter startup, Git, native process startup where applicable, cache lookup, parsing work, planning and JSON handling. The probe does not time project tests or measure human effort.
+
+The [initial prototype](https://github.com/Yash-Tripath1/Somna/tree/3efe5ef4f97c10a4e35fc91962f3dc1a9ae249c1/tools/native) used a different protocol, weaker checks and a smaller input set. Its numbers are historical and its binary is incompatible.

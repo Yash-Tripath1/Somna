@@ -1,6 +1,6 @@
 # Somna
 
-**Which checks need another run?** Somna 0.6.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.7.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Check a repository
 
@@ -14,6 +14,10 @@ python somna.pyz watch --repo PATH --worktree
 ```
 
 Omit --worktree for committed snapshots. Check and watch never run project tests. See the [scanner guide](docs/scanner.md) and [real-world trial](trials/workflow/README.md) with a [real incident packet](trials/workflow/investigation.md).
+
+## Optional Rust reader
+
+Python remains the default. To try native file collection in a trusted working tree, build the [Rust helper](tools/native/README.md) with `python tools/native/build.py`. Pass its absolute path via `--reader` to `check --worktree`, `watch --worktree`, `plan` or `run`. No binary is discovered or installed automatically. Both readers feed the same Python checks and evidence rules.
 
 ## Use Somna on Somna
 
