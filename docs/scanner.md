@@ -31,6 +31,10 @@ For a slower idle poll, use `somna watch --worktree --interval 2 --max-interval 
 
 A working-tree poll asks Git for the root and commit together, then lists paths once. The planner shares that inventory and eligible file hashes with the scanner for this poll only. Each new poll reads file contents again, even for unchanged sizes and timestamps. This reduces repeated reads within a poll. Concurrent edits can still produce a mixed observation. Explicit runs take fresh snapshots before and after execution.
 
+## Script permissions on Windows
+
+For working files on Windows, both readers record regular files as 100644. Python can infer execute bits from a filename such as make.bat even when the open file handle reports none. Somna ignores these Windows execute bits while checking identity, type, other mode bits, size and timestamps. On POSIX systems owner execute permission still distinguishes 100755 from 100644. Committed snapshots use Git modes.
+
 ## What each result covers
 
 Python .py files are compiled in memory with the running Python version. TOML files are parsed as UTF-8. Neither check establishes runtime correctness. Different project Python versions can cause syntax alerts. No test discovery, virtual environment inspection, imports of project code or shell commands from the target.

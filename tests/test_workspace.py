@@ -61,6 +61,30 @@ def test_disk_mode(repo, tmp_path):
     )
 
 
+def test_script_permissions(repo):
+    import os
+
+    path = repo / "make.bat"
+    path.write_bytes(b"echo test")
+    path.chmod(0o755)
+    files, _ = workspace.snapshot(repo, ["make.bat"])
+    assert files["make.bat"][0] == ("100644" if os.name == "nt" else "100755")
+
+
+def test_handle_write_permission_change(repo, monkeypatch):
+    import os
+    from types import SimpleNamespace
+
+    source = workspace.inspect_path(repo, "a.py")
+    fields = {
+        k: getattr(source, k) for k in ("st_ino", "st_dev", "st_size", "st_ctime_ns", "st_mtime_ns")
+    }
+    changed = SimpleNamespace(**fields, st_mode=source.st_mode ^ 0o200)
+    monkeypatch.setattr(os, "fstat", lambda _: changed)
+    with pytest.raises(ValueError, match="replaced during scan"):
+        workspace.read_file(repo, "a.py", source, 1024)
+
+
 def test_replaced_while_open(repo, monkeypatch):
     from types import SimpleNamespace
 

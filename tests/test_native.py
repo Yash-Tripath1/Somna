@@ -100,6 +100,8 @@ def project(tmp_path):
 
 
 def test_inventory_equivalence(project, reader):
+    (project / "docs/make.bat").write_bytes(b"echo test")
+    (project / "check.CMD").write_bytes(b"echo test")
     (project / "ignored.py").write_bytes(b"invalid")
     (project / "a.py").unlink()
     (project / "file with space.py").write_bytes(b"\x00\xff")

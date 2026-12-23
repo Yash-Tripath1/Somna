@@ -57,12 +57,18 @@ def inspect_path(repo, path):
     return info if stat.S_ISREG(info.st_mode) else False
 
 
+def file_mode(info):
+    # Windows lstat can infer execute bits from a suffix such as .bat.
+    # Handle metadata and the Windows Rust reader have no such permission.
+    return info.st_mode & ~0o111 if os.name == "nt" else info.st_mode
+
+
 def read_file(repo, path, info, limit):
     def unchanged(current):
         return (
             current
             and os.path.samestat(info, current)
-            and current.st_mode == info.st_mode
+            and file_mode(current) == file_mode(info)
             and current.st_size == info.st_size
             and current.st_mtime_ns == info.st_mtime_ns
             and current.st_ctime_ns == info.st_ctime_ns
@@ -139,7 +145,7 @@ def snapshot(repo, scopes, kinds=None, *, reader=None, names=None, checked=None)
         if size > MAX_BYTES:
             raise ValueError("working inputs exceed 64 MiB. Narrow the selection")
         raw = read_file(repo, path, info, limit)
-        mode = "100755" if info.st_mode & stat.S_IXUSR else "100644"
+        mode = "100755" if file_mode(info) & stat.S_IXUSR else "100644"
         files[path] = [mode, hashlib.sha256(raw).hexdigest(), len(raw)]
         if kinds:
             payloads[path] = raw
