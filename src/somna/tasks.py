@@ -1,4 +1,4 @@
-"""Plan named local checks. Only an explicit run subcommand may execute project code."""
+"""Plan named local checks. Only explicit run and shadow commands may execute project checks."""
 
 import importlib.metadata
 import json
