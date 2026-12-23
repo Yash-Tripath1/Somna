@@ -230,6 +230,10 @@ def execute(args):
         if args.command in ("check", "watch") and not args.worktree:
             raise ValueError("--reader requires --worktree for scanning")
         native.executable(args.reader)
+    if args.command == "shadow":
+        from . import shadow
+
+        return shadow.execute(args)
     if args.command in ("plan", "run"):
         return tasks.execute(args)
     if args.command == "check":

@@ -269,6 +269,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
 def add_commands(commands):
     for action, help_text in (
         ("plan", "show which local responsibilities need work"),
+        ("shadow", "run all tasks selectively then force a second pass in a trusted checkout"),
         ("run", "execute selected tests or lint in a trusted working tree"),
     ):
         cmd = commands.add_parser(action, help=help_text, description=help_text)
@@ -278,6 +279,8 @@ def add_commands(commands):
         cmd.add_argument(
             "--reader", type=Path, help="absolute path to the trusted Somna reader binary"
         )
+        if action == "shadow":
+            continue
         cmd.add_argument(
             "--with-deps",
             action="store_true",
@@ -291,6 +294,16 @@ def add_commands(commands):
             cmd.add_argument("--force", action="store_true", help="also run matching prior passes")
 
 
+def run_rows(repo, state_dir, rows, force, reader, *, announce=False):
+    refresh = False
+    for row in rows:
+        if announce:
+            print("Checking", row["name"], flush=True)
+        item = run_one(repo, state_dir, row["name"], force, None if refresh else row, reader=reader)
+        refresh = refresh or item["ran"]
+        yield item
+
+
 def execute(args):
     repo = workspace.root(args.repo)
     running = args.command == "run"
@@ -298,22 +311,12 @@ def execute(args):
         require(bool(args.names) != args.all, "use run NAME ... or run --all in a trusted project")
     rows = plan(repo, args.state_dir, args.names, reader=args.reader, with_deps=args.with_deps)
     report = []
-    refresh = False
-    for row in rows:
-        if running:
-            if not args.json:
-                print("Checking", row["name"], flush=True)
-            item = run_one(
-                repo,
-                args.state_dir,
-                row["name"],
-                args.force,
-                None if refresh else row,
-                reader=args.reader,
-            )
-            refresh = refresh or item["ran"]
-        else:
-            item = public(row)
+    items = (
+        run_rows(repo, args.state_dir, rows, args.force, args.reader, announce=not args.json)
+        if running
+        else map(public, rows)
+    )
+    for item in items:
         report.append(item)
         if not args.json:
             suffix = f" in {item['seconds']}s" if item.get("ran") else ""

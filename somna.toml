@@ -1,4 +1,4 @@
-# Somna checks these inputs on disk. Only "somna run" executes a runner.
+# Somna checks these inputs on disk. Only run and shadow execute verification tasks.
 [responsibilities.scanner]
 runner = "pytest"
 targets = ["tests/test_monitor.py", "tests/test_workspace.py", "tests/test_native.py"]

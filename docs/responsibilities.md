@@ -59,6 +59,14 @@ In Somna itself, try `somna plan suite --with-deps` and then `somna run suite --
 
 Use [the reader guide](../tools/native/README.md) to build the optional helper. Pass the same absolute --reader path to plan or run to select it for task snapshots, including the check after execution. Configuration parsing, hashing, command selection and evidence recording stay in Python. Reuse depends on matching evidence across readers. A missing executable or invalid reply is an error. After a failed post-run read the result cannot establish a pass. The 0.7.0 fingerprint revision requires one fresh verification for earlier tasks.
 
+## Shadow verification
+
+`somna shadow` executes every configured responsibility that needs work, then repeats with force. Use it only in a trusted checkout where running tests or lint twice is safe. Both passes share the working directory, environment and evidence store. The forced pass replaces earlier results, so a newly observed failure revokes a cached pass. Normal dependency gates still apply. Use one writer per state directory and keep inputs stable.
+
+`--json` emits a shadow/1 report with task fingerprints, statuses, execution flags, exit codes and elapsed times. Runner logs are omitted. A missed failure means a reused pass failed when forced. A disagreement means the two executions differed. These are task-level signals. Flakiness, order and side effects can also cause differences. Inspect via `somna run NAME --force --with-deps`.
+
+Exit 0 requires all passes. Exit 2 reports failures or disagreements. Exit 1 covers processing errors or incomplete comparisons such as timeouts, blocked tasks and observed input drift. Only complete comparisons give signed saved seconds (forced minus selected). Each arm includes planning and evidence writes. The final consistency check and command startup are outside both timers. Shadow pays both costs. Avoid running it as a permanent watcher.
+
 ## Limits of evidence
 
 An unchanged input fingerprint can miss undeclared dependencies, ignored files, environment variables, dependency drift, external services, transient changes and flaky tests. It includes the normalized task definition, Python executable and version, platform family, runner version, file paths, modes and content hashes. It excludes ignored untracked files. Unreadable or oversized inputs prevent verification. Up to 64 MiB of selected files are hashed per planning pass. Symlinks and Windows reparse points are unsupported.

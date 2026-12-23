@@ -1,4 +1,4 @@
-"""Build the check, watch, plan and run edition using only Python."""
+"""Build the check, watch, plan, run and shadow edition using only Python."""
 
 import sys
 import zipfile
@@ -38,6 +38,7 @@ def build(output):
             "check_cli",
             "workspace",
             "tasks",
+            "shadow",
         ):
             put(f"somna/{mod}.py", (SOURCE / f"{mod}.py").read_text(encoding="utf8"))
 

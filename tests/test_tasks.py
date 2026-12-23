@@ -159,6 +159,49 @@ def test_reject_config(project, bad):
         tasks.config(project)
 
 
+def test_shadow_catches_undeclared_input_and_revokes_pass(project, tmp_path, capsys):
+    (project / "somna.toml").write_text(SPEC.replace('inputs = ["app.py"]', "inputs = []"))
+
+    def run(code):
+        assert (
+            main(["shadow", "--repo", str(project), "--state-dir", str(tmp_path), "--json"]) == code
+        )
+        return json.loads(capsys.readouterr().out)
+
+    first = run(0)
+    assert first["selected"]["tasks"]["unit"]["ran"]
+    assert first["full"]["tasks"]["unit"]["ran"]
+    assert "output" not in first["full"]["tasks"]["unit"]
+    (project / "app.py").write_text("X = 17")
+    report = run(2)
+    assert report["missed"] == ["unit"] and not report["incomplete"]
+    assert not report["selected"]["tasks"]["unit"]["ran"]
+    assert tasks.plan(project, tmp_path)[0]["status"] == "failed"
+    assert run(2)["selected"]["tasks"]["unit"]["ran"]
+
+
+def test_shadow_blocked(project, tmp_path, capsys):
+    (project / "app.py").unlink()
+    assert main(["shadow", "--repo", str(project), "--state-dir", str(tmp_path), "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["incomplete"] == ["unit"] and report["saved_seconds"] is None
+
+
+def test_shadow_drift_and_disagreement():
+    from somna.shadow import compare
+
+    def arm(status, elapsed):
+        return {
+            "seconds": elapsed,
+            "tasks": {"unit": {"ran": True, "status": status, "fingerprint": "a"}},
+        }
+
+    selected, full = arm("failed", 2), arm("passed", 1)
+    report = compare(selected, full, {"unit": "a"})
+    assert report["disagreements"] == ["unit"] and report["saved_seconds"] == -1
+    assert compare(selected, full, {"unit": "b"})["incomplete"] == ["unit"]
+
+
 def test_plan_never_runs(project, tmp_path, monkeypatch):
     def forbidden(*args):
         pytest.fail("unexpected project execution")

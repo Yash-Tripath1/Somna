@@ -1,6 +1,6 @@
 # Somna
 
-**Which checks need another run?** Somna 0.8.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.9.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Check a repository
 
@@ -31,7 +31,7 @@ uv run somna run suite --with-deps
 uv run somna check --worktree
 ```
 
-The suite depends on the scanner. `--with-deps` includes missing or stale prerequisites. Use `uv run somna run --all` to run all outstanding tasks. To configure pytest, unittest or Ruff on another project, see [the responsibilities guide](docs/responsibilities.md). Tests can execute arbitrary project code. Run them only in a trusted checkout.
+The suite depends on the scanner. `--with-deps` includes missing or stale prerequisites. To audit reuse in a trusted checkout, `uv run somna shadow` runs selective verification followed by forced verification. Checks can execute twice. Use `uv run somna run --all` to run all outstanding tasks. To configure pytest, unittest or Ruff on another project, see [the responsibilities guide](docs/responsibilities.md). Tests can execute arbitrary project code. Run them only in a trusted checkout.
 
 ## Findings and tools
 
