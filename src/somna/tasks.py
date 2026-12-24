@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import workspace
 from .core import digest
+from .discovery import Discovery
 from .monitor import cache_root, load, persist, require, selection
 
 CONFIG = "somna.toml"
@@ -40,10 +41,17 @@ def config(repo, raw=None):
             isinstance(spec, dict)
             and {"runner", "targets"}
             <= set(spec)
-            <= {"runner", "targets", "inputs", "timeout", "depends_on"},
-            f"{name}: check runner, targets, inputs, depends_on and timeout",
+            <= {"runner", "targets", "inputs", "timeout", "depends_on", "discovery"},
+            f"{name}: check runner, targets, inputs, depends_on, discovery and timeout",
         )
         require(spec["runner"] in RUNNERS, f"{name}: choose pytest, unittest or ruff")
+        if spec["runner"] != "ruff":
+            spec.setdefault("discovery", "imports")
+        require(
+            spec.get("discovery", "manual") in ("manual", "imports")
+            and (spec["runner"] != "ruff" or "discovery" not in spec),
+            f"{name}: discovery must be imports or manual for Python tests only",
+        )
         spec.setdefault("timeout", 300)
         require(
             type(spec["timeout"]) is int and 1 <= spec["timeout"] <= 3600,
@@ -120,16 +128,23 @@ def runtime(runner):
 
 
 def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_deps=False):
-    inventory, checked, raw = observation if observation is not None else (None, None, None)
-    specs = config(repo, raw)
+    inventory, checked, observed = observation if observation is not None else (None, None, {})
+    specs = config(repo, observed.get(CONFIG))
     selected = list(dict.fromkeys(names or specs))
     require(all(name in specs for name in selected), "unknown responsibility")
     requested = set(selected)
     selected = ordered(specs, selected)
     paths = {name: specs[name]["inputs"] + specs[name]["targets"] for name in selected}
-    files, _ = workspace.snapshot(
-        repo, selection(sum(paths.values(), [])), reader=reader, names=inventory, checked=checked
+    discover = any(specs[name].get("discovery") == "imports" for name in selected)
+    files, bodies = workspace.snapshot(
+        repo,
+        selection(sum(paths.values(), [])),
+        reader=reader,
+        names=inventory,
+        checked=checked,
+        python_sources=discover,
     )
+    graph = Discovery(files, observed | bodies) if discover else None
     plans = {}
     runtimes = {}
     for name in selected:
@@ -138,6 +153,11 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         old = load(path)
         prior = old["files"] if old else {}
         inputs = {p: v for p, v in files.items() if workspace.included(p, paths[name])}
+        inferred, fallback = [], None
+        if spec.get("discovery") == "imports":
+            reached, fallback = graph.follow(inputs, spec["runner"] == "pytest")
+            inferred = sorted(reached - inputs.keys())
+            inputs.update((p, files[p]) for p in inferred)
         changed = sorted(p for p in inputs.keys() | prior.keys() if inputs.get(p) != prior.get(p))
         blocked = [s for s in paths[name] if not any(workspace.included(p, [s]) for p in inputs)]
         blocked.extend(p for p, v in inputs.items() if v[0] == "unsupported")
@@ -169,6 +189,8 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         else:
             status = old["status"]
         plans[name] = dict(
+            discovered=inferred,
+            fallback=fallback,
             depends_on=deps,
             upstream=upstream,
             changed_dependencies=indirect,
@@ -325,6 +347,14 @@ def execute(args):
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
             if not running:
                 print("  " + subprocess.list2cmdline(item["command"]))
+            if item["fallback"]:
+                print("  Tracking all Python files", ascii(item["fallback"]))
+            elif item["discovered"]:
+                print(
+                    "  Discovered",
+                    ascii(item["discovered"][:8]),
+                    f"({len(item['discovered'])} total)",
+                )
             if item["changed_dependencies"]:
                 print("  Changed prerequisites", ", ".join(item["changed_dependencies"]))
             if item["waiting_for"] and running and not (args.with_deps or args.all):

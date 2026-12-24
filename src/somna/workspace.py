@@ -88,7 +88,7 @@ def read_file(repo, path, info, limit):
     return raw
 
 
-def requests(names, scopes, kinds):
+def requests(names, scopes, kinds, *, python_sources=False):
     for name in sorted(set(names.split(b"\0"))):
         if not name or name.endswith(b"/"):
             continue
@@ -100,17 +100,19 @@ def requests(names, scopes, kinds):
                 if included(path, scopes) and PurePosixPath(path).suffix.lower() in kinds
                 else b"?",
             )
-        elif included(path, scopes):
+        elif included(path, scopes) or (python_sources and path.endswith(".py")):
             yield path, b"r"
 
 
-def snapshot(repo, scopes, kinds=None, *, reader=None, names=None, checked=None):
+def snapshot(
+    repo, scopes, kinds=None, *, reader=None, names=None, checked=None, python_sources=False
+):
     """Share hashes only within the same observation. Never use cached stat data across polls."""
     files, payloads = {}, {}
     if names is None:
         names = visible(repo)
     batch = []
-    for path, op in requests(names, scopes, kinds):
+    for path, op in requests(names, scopes, kinds, python_sources=python_sources):
         if checked is not None and op == b"r":
             if path not in checked:
                 continue
@@ -125,7 +127,7 @@ def snapshot(repo, scopes, kinds=None, *, reader=None, names=None, checked=None)
         from .native import collect
 
         if batch:
-            extra, payloads = collect(repo, reader, batch)
+            extra, payloads = collect(repo, reader, batch, python_sources=python_sources)
             if size + sum(v[2] for v in extra.values() if v and v[2] > 0) > MAX_BYTES:
                 raise ValueError("working inputs exceed 64 MiB. Narrow the selection")
             files.update(extra)
@@ -147,6 +149,6 @@ def snapshot(repo, scopes, kinds=None, *, reader=None, names=None, checked=None)
         raw = read_file(repo, path, info, limit)
         mode = "100755" if file_mode(info) & stat.S_IXUSR else "100644"
         files[path] = [mode, hashlib.sha256(raw).hexdigest(), len(raw)]
-        if kinds:
+        if kinds or (python_sources and path.endswith(".py") and len(raw) <= LIMIT):
             payloads[path] = raw
     return files, payloads

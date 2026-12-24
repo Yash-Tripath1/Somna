@@ -185,7 +185,7 @@ def test_failed_read_does_not_publish(project, reader, tmp_path, monkeypatch, ca
     before = {p: p.read_bytes() for p in state.iterdir()}
     (project / "a.py").write_text("def invalid(")
 
-    def bad(*args):
+    def bad(*args, **kwargs):
         raise ValueError("reader failed")
 
     monkeypatch.setattr(native, "collect", bad)
@@ -212,11 +212,11 @@ def test_shared_scan_parser_limit_is_not_task_limit(project, reader, tmp_path, c
 
 def test_runner_parity(project, reader, tmp_path, capsys):
     (project / "somna.toml").write_text(
-        '[responsibilities.sample]\nrunner="unittest"\ntargets=["tests"]\ninputs=["a.py"]\n'
+        '[responsibilities.sample]\nrunner="unittest"\ntargets=["tests"]\n'
     )
     (project / "tests").mkdir()
     (project / "tests/test_case.py").write_text(
-        "import unittest\nclass T(unittest.TestCase):\n def test_one(self): pass\n"
+        "import unittest, a\nclass T(unittest.TestCase):\n def test_one(self): pass\n"
     )
 
     def invoke(*args):
@@ -225,6 +225,7 @@ def test_runner_parity(project, reader, tmp_path, capsys):
 
     code, r = invoke("run", "sample", "--reader", str(reader))
     assert code == 0 and r["ran"] and r["reader"] == "native"
+    assert r["discovered"] == ["a.py"]
     code, again = invoke("run", "sample")
     assert code == 0 and not again["ran"] and r["fingerprint"] == again["fingerprint"]
     (project / "a.py").write_text("x=1")

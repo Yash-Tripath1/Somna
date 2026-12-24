@@ -23,6 +23,16 @@ Use runner = "unittest" and one test directory for Python's unittest discovery. 
 
 Use lowercase names beginning with a letter. Targets and inputs are literal repository-relative files or directory trees with forward slashes. Targets always contribute to the fingerprint. Include shared test fixtures, relevant configuration and lockfiles. There are no shell commands, globs or extra arguments in the configuration. The optional timeout is in seconds, from 1 to 3600.
 
+## Python dependency discovery in 0.10
+
+For pytest and unittest, `discovery = "imports"` is the default. The first plan after upgrading invalidates old test passes. Explicit targets, inputs and prerequisites still apply. Ruff only uses declared paths. Set `discovery = "manual"` on a test task to rely entirely on its declarations, for example to reproduce 0.9 selection. Omitting a dependency in manual mode can hide a failure.
+
+Somna follows imports from declared Python files without executing them. It checks the repository root, src and the importing file's directory for absolute imports, follows relative imports, and includes package initializers and ancestor conftest.py files for pytest. Ambiguous local matches are included together. In plan JSON, `discovered` lists paths added beyond the task's own declarations. Some may already be covered by a prerequisite. Removal and addition of a local match both change the key.
+
+If a reachable source cannot be parsed, exceeds 1 MiB, or shows recognized dynamic import or execution patterns, Somna tracks **all visible .py files** for that task. The `fallback` field explains why. Even in normal mode planning reads visible Python files to build the graph, within the existing 64 MiB task snapshot limit. Check and watch share the current scan's bytes and hashes with the planner. An unsupported required file blocks verification.
+
+Static analysis can miss runtime path changes, import hooks, aliases, generated code, ignored files, plugins and non-Python inputs. It can overselect conditional imports. Keep data, runner configuration, lockfiles and unusual module roots declared. Audit with shadow mode after changing configuration.
+
 ## Everyday use
 
 ```sh

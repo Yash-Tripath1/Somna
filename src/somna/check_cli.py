@@ -185,6 +185,8 @@ def emit(r, as_json):
         elif task["changed_dependencies"]:
             reason = "changed prerequisites " + ", ".join(task["changed_dependencies"])
         print(" ", task["name"], task["status"], reason)
+        if task.get("fallback"):
+            print("    Tracking all Python files", literal(task["fallback"]))
     if r.get("plan_error"):
         print("  Cannot plan", literal(r["plan_error"]))
     print(LIMITS, flush=True)
@@ -217,7 +219,7 @@ def inspect(args):
                         root,
                         args.state_dir,
                         reader=args.reader,
-                        observation=(names, files, payloads.get(tasks.CONFIG)),
+                        observation=(names, files, payloads),
                     )
                 ]
             except (OSError, ValueError, KeyError, TypeError) as exc:

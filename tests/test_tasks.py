@@ -148,6 +148,7 @@ def test_mutation_during_check(project, tmp_path, monkeypatch):
         'targets = ["../tests"]',
         'targets = ["--help"]',
         "timeout = true",
+        'discovery = "unknown"',
         'extra = "unknown"',
     ],
 )
@@ -159,8 +160,67 @@ def test_reject_config(project, bad):
         tasks.config(project)
 
 
+def test_discovery_and_removal(project, tmp_path):
+    (project / "somna.toml").write_text(SPEC.replace('inputs = ["app.py"]', ""))
+    (project / "other.py").write_text("X=1")
+    first = tasks.run_one(project, tmp_path, "unit")
+    assert first["discovered"] == ["app.py"] and first["status"] == "passed"
+    (project / "other.py").write_text("X=2")
+    assert not tasks.run_one(project, tmp_path, "unit")["ran"]
+    (project / "app.py").write_text("X=17")
+    assert tasks.run_one(project, tmp_path, "unit")["status"] == "failed"
+    (project / "app.py").unlink()
+    assert tasks.plan(project, tmp_path)[0]["changed"] == ["app.py"]
+
+
+def test_package_cycle_and_conftest(project, tmp_path):
+    pkg = project / "src/pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("raise RuntimeError('never import')")
+    (pkg / "a.py").write_text("from . import b")
+    (pkg / "b.py").write_text("from .a import value")
+    (project / "conftest.py").write_text("import app")
+    (project / "tests/test_unit.py").write_text("import pkg.a as subject")
+    (project / "somna.toml").write_text(
+        '[responsibilities.unit]\nrunner="pytest"\ntargets=["tests/test_unit.py"]'
+    )
+
+    def plan():
+        return tasks.plan(project, tmp_path)[0]
+
+    before = plan()
+    assert before["discovered"] == [
+        "app.py",
+        "conftest.py",
+        "src/pkg/__init__.py",
+        "src/pkg/a.py",
+        "src/pkg/b.py",
+    ]
+    (pkg / "b.py").write_text("value = 1")
+    assert plan()["fingerprint"] != before["fingerprint"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import importlib; importlib.import_module(name)",
+        "x = (",
+        "__import__('app')",
+        "pytest_plugins = ['helpers']",
+    ],
+)
+def test_fallback(project, tmp_path, source):
+    (project / "tests/test_unit.py").write_text(source)
+    extra = project / "extra.py"
+    extra.write_text("X=42")
+    row = tasks.plan(project, tmp_path)[0]
+    assert row["fallback"] and "extra.py" in row["discovered"]
+    extra.write_text("X=17")
+    assert tasks.plan(project, tmp_path)[0]["fingerprint"] != row["fingerprint"]
+
+
 def test_shadow_catches_undeclared_input_and_revokes_pass(project, tmp_path, capsys):
-    (project / "somna.toml").write_text(SPEC.replace('inputs = ["app.py"]', "inputs = []"))
+    (project / "somna.toml").write_text(SPEC.replace('inputs = ["app.py"]', 'discovery = "manual"'))
 
     def run(code):
         assert (

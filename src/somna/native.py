@@ -28,7 +28,7 @@ def record(path, op):
         raise ValueError("native reader requires UTF-8 paths, omit --reader") from exc
 
 
-def decode(data, requests):
+def decode(data, requests, *, python_sources=False):
     stream = io.BytesIO(data)
     files, payloads = {}, {}
     remaining = MAX_BYTES
@@ -56,7 +56,7 @@ def decode(data, requests):
                 raise ValueError("truncated native payload")
             mode = "100755" if tag == b"\x01" else "100644"
             files[path] = [mode, hashlib.sha256(raw).hexdigest(), size]
-            if op == b"s":
+            if op == b"s" or (python_sources and path.endswith(".py") and size <= LIMIT):
                 payloads[path] = raw
         else:
             raise ValueError("unexpected native frame")
@@ -65,7 +65,7 @@ def decode(data, requests):
     return files, payloads
 
 
-def collect(repo, reader, requests):
+def collect(repo, reader, requests, *, python_sources=False):
     binary = executable(reader)
     payload = bytearray(MAGIC)
     for path, op in requests:
@@ -81,4 +81,4 @@ def collect(repo, reader, requests):
     if proc.returncode:
         detail = proc.stderr[:400].decode("utf8", "replace").strip()
         raise ValueError(f"native read failed ({proc.returncode}): {detail}")
-    return decode(proc.stdout, requests)
+    return decode(proc.stdout, requests, python_sources=python_sources)

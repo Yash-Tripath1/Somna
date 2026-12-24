@@ -38,6 +38,7 @@ def build(output):
             "check_cli",
             "workspace",
             "tasks",
+            "discovery",
             "shadow",
         ):
             put(f"somna/{mod}.py", (SOURCE / f"{mod}.py").read_text(encoding="utf8"))
