@@ -1,0 +1,62 @@
+{
+  "disagreements": [],
+  "full": {
+    "seconds": 92.57159,
+    "tasks": {
+      "lint": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "db8a3719aa724088cc17139b035b5884a20273129c3336bc9e489f488c23b25b",
+        "ran": true,
+        "seconds": 0.125,
+        "status": "passed"
+      },
+      "scanner": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "b3fd6f68d316a04ffe0b326bfe49d32c1467a2854104bfd346626263f5cfd2c5",
+        "ran": true,
+        "seconds": 13.015,
+        "status": "passed"
+      },
+      "suite": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "71e09e4aaacf37ec0e4cf11be67ff1f81ffb99ef93bd4e9d84f27a9575b11d12",
+        "ran": true,
+        "seconds": 78.047,
+        "status": "passed"
+      }
+    }
+  },
+  "incomplete": [],
+  "missed": [],
+  "reader": "native",
+  "saved_seconds": 91.836969,
+  "schema": "shadow/1",
+  "selected": {
+    "seconds": 0.734621,
+    "tasks": {
+      "lint": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "db8a3719aa724088cc17139b035b5884a20273129c3336bc9e489f488c23b25b",
+        "ran": true,
+        "seconds": 0.11,
+        "status": "passed"
+      },
+      "scanner": {
+        "blocked": [],
+        "fingerprint": "b3fd6f68d316a04ffe0b326bfe49d32c1467a2854104bfd346626263f5cfd2c5",
+        "ran": false,
+        "status": "passed"
+      },
+      "suite": {
+        "blocked": [],
+        "fingerprint": "71e09e4aaacf37ec0e4cf11be67ff1f81ffb99ef93bd4e9d84f27a9575b11d12",
+        "ran": false,
+        "status": "passed"
+      }
+    }
+  }
+}
