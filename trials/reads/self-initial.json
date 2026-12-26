@@ -1,0 +1,80 @@
+{
+  "disagreements": [],
+  "full": {
+    "seconds": 83.682146,
+    "tasks": {
+      "lint": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "2a1c8116a2153be7d341541aaaef094200430b794c6bd41ff24151622269910f",
+        "ran": true,
+        "runtime_inputs": [],
+        "seconds": 0.125,
+        "status": "passed",
+        "trace_reads": false
+      },
+      "scanner": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "10a89900aed81f6842eae03f2c423ce927b953e67d5e220a4131bc31d1c3b37e",
+        "ran": true,
+        "runtime_inputs": [],
+        "seconds": 11.578,
+        "status": "passed",
+        "trace_reads": false
+      },
+      "suite": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "41891d5a8fa0a309fffbcc2419ba3a0d33febeb3422e7639e4b838748dc39a73",
+        "ran": true,
+        "runtime_inputs": [
+          "pyproject.toml",
+          "src/somna/__main__.py"
+        ],
+        "seconds": 70.531,
+        "status": "passed",
+        "trace_reads": true
+      }
+    }
+  },
+  "incomplete": [],
+  "missed": [],
+  "reader": "native",
+  "saved_seconds": 82.998071,
+  "schema": "shadow/1",
+  "selected": {
+    "seconds": 0.684075,
+    "tasks": {
+      "lint": {
+        "blocked": [],
+        "exit_code": 0,
+        "fingerprint": "2a1c8116a2153be7d341541aaaef094200430b794c6bd41ff24151622269910f",
+        "ran": true,
+        "runtime_inputs": [],
+        "seconds": 0.109,
+        "status": "passed",
+        "trace_reads": false
+      },
+      "scanner": {
+        "blocked": [],
+        "fingerprint": "10a89900aed81f6842eae03f2c423ce927b953e67d5e220a4131bc31d1c3b37e",
+        "ran": false,
+        "runtime_inputs": [],
+        "status": "passed",
+        "trace_reads": false
+      },
+      "suite": {
+        "blocked": [],
+        "fingerprint": "41891d5a8fa0a309fffbcc2419ba3a0d33febeb3422e7639e4b838748dc39a73",
+        "ran": false,
+        "runtime_inputs": [
+          "pyproject.toml",
+          "src/somna/__main__.py"
+        ],
+        "status": "passed",
+        "trace_reads": true
+      }
+    }
+  }
+}
