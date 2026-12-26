@@ -152,10 +152,15 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         else []
         for name in selected
     }
+    wide_tasks = {
+        name
+        for name in selected
+        if specs[name].get("trace_reads") and (history[name] or {}).get("trace_workspace")
+    }
     discover = any(specs[name].get("discovery") == "imports" for name in selected)
     files, bodies = workspace.snapshot(
         repo,
-        selection(sum(paths.values(), [])),
+        [] if wide_tasks else selection(sum(paths.values(), [])),
         extra={p for group in learned.values() for p in group},
         reader=reader,
         names=inventory,
@@ -199,9 +204,10 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             fingerprint = digest(["depends/1", fingerprint, upstream])
         trace = spec.get("trace_reads", False)
         base = fingerprint
-        tracked = sorted(set(learned[name]) - inputs.keys())
+        wide = name in wide_tasks
+        tracked = sorted((files.keys() if wide else set(learned[name])) - inputs.keys())
         if trace:
-            fingerprint = reads.fingerprint(base, tracked, files)
+            fingerprint = reads.fingerprint(base, tracked, files, wide)
             inputs.update((p, files[p]) for p in tracked if p in files)
             blocked.extend(p for p in tracked if p in files and files[p][0] == "unsupported")
         changed = sorted(p for p in inputs.keys() | prior.keys() if inputs.get(p) != prior.get(p))
@@ -215,6 +221,7 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             status = old["status"]
         plans[name] = dict(
             trace_reads=trace,
+            trace_workspace=wide,
             runtime_inputs=tracked,
             base=base,
             discovered=inferred,
@@ -253,6 +260,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status="incomplete",
+            trace_workspace=row["trace_workspace"],
             runtime_inputs=row["runtime_inputs"],
             upstream=row["upstream"],
             at=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -291,7 +299,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         elapsed = round(time.monotonic() - start, 3)
         if trace and status == "passed":
             try:
-                observed = reads.decode(output)
+                observed, child = reads.decode(output)
             except (OSError, ValueError):
                 status = "unconfirmed"
         length = log.seek(0, os.SEEK_END)
@@ -306,19 +314,28 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
     try:
         if trace and status == "passed":
             end, _ = workspace.snapshot(repo, [], reader=reader)
+            wide = child or row["trace_workspace"]
+            if wide and (before != end or any(v[0] == "unsupported" for v in end.values())):
+                raise ValueError("cannot confirm subprocess inputs")
             opened = reads.match(observed, before, end)
         after = plan(repo, state_dir, [name], reader=reader)[0]
         if after["blocked"] or after["fingerprint"] != row["fingerprint"]:
             status = "unstable"
         elif trace and status == "passed":
-            new = opened - row["files"].keys()
-            tracked = sorted(new | set(row["runtime_inputs"]))
-            updated = {**row["files"], **{p: end[p] for p in new}}
+            if wide:
+                declared = row["files"].keys() - set(row["runtime_inputs"])
+                tracked = sorted(end.keys() - declared)
+                updated = end
+            else:
+                new = opened - row["files"].keys()
+                tracked = sorted(new | set(row["runtime_inputs"]))
+                updated = {**row["files"], **{p: end[p] for p in new}}
             row = dict(
                 row,
                 runtime_inputs=tracked,
                 files=updated,
-                fingerprint=reads.fingerprint(row["base"], tracked, updated),
+                trace_workspace=wide,
+                fingerprint=reads.fingerprint(row["base"], tracked, updated, wide),
             )
     except (OSError, ValueError):
         status = "unstable"
@@ -327,6 +344,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status=status,
+            trace_workspace=row["trace_workspace"],
             upstream=row["upstream"],
             runtime_inputs=row["runtime_inputs"],
             at=stamp,
@@ -406,6 +424,8 @@ def execute(args):
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
             if not running:
                 print("  " + subprocess.list2cmdline(item["command"]))
+            if item["trace_workspace"]:
+                print("  Subprocess observed. Tracking the visible working tree.")
             if item["trace_reads"]:
                 print(
                     "  Runtime inputs",

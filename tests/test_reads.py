@@ -24,7 +24,8 @@ def test_observation(tmp_path):
     command = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "."]
     subprocess.run(reads.instrument(command, output), cwd=tmp_path, check=True)
     assert b"config.ini" not in output.read_bytes()
-    observed = reads.decode(output)
+    observed, child = reads.decode(output)
+    assert not child
     before = {"config.ini": ["100644", "hash", 7]}
     assert reads.match(observed, before, {**before, "output.txt": ["100644", "hash", 4]}) == {
         "config.ini"
@@ -34,7 +35,7 @@ def test_observation(tmp_path):
             reads.match(observed, before, after)
 
 
-@pytest.mark.parametrize("data", [b"", b"SOMNA-READS-1\n", b"SOMNA-READS-1\n../value\nEND\n"])
+@pytest.mark.parametrize("data", [b"", b"SOMNA-READS-1\n", b"SOMNA-READS-2\nOPEN\n../value\nEND\n"])
 def test_bad_observation(tmp_path, data):
     output = tmp_path / "log"
     output.write_bytes(data)
@@ -83,6 +84,28 @@ def test_learn_reuse_change_repair(project, tmp_path):
     assert run()["status"] == "passed"
     value.unlink()
     assert tasks.plan(project, tmp_path)[0]["status"] == "stale"
+
+
+def test_subprocess_tracks_new_files_and_changes(project, tmp_path):
+    test = project / "tests/test_value.py"
+    test.write_text(
+        "import unittest, subprocess, sys\n"
+        "class Value(unittest.TestCase):\n"
+        " def test_value(self):\n"
+        "  subprocess.run([sys.executable,'-c',\"from pathlib import Path; assert Path('value.txt').read_text() == '42'\"],check=True)\n"
+    )
+
+    def run():
+        return tasks.run_one(project, tmp_path, "unit")
+
+    first = run()
+    assert first["trace_workspace"] and first["status"] == "passed"
+    assert not run()["ran"]
+    (project / "notes.md").write_text("unrelated")
+    assert run()["ran"]
+    (project / "value.txt").write_text("17")
+    assert run()["status"] == "failed"
+    assert tasks.plan(project, tmp_path)[0]["trace_workspace"]
 
 
 def test_mutation_cannot_train(project, tmp_path):

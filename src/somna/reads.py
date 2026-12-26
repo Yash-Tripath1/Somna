@@ -15,11 +15,15 @@ output, runner = sys.argv[1:3]
 sys.argv = sys.argv[2:]
 root = os.path.normcase(os.getcwd()).rstrip(os.sep) + os.sep
 opened = set()
+owner = os.getpid()
+children = False
 active = False
 complete = True
 
 def observe(event, args):
-    global active, complete
+    global active, complete, children
+    if event in ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"):
+        children = True
     if event == "somna.ready":
         active = True
     if event != "open" or not complete:
@@ -38,8 +42,9 @@ def observe(event, args):
         complete = False
 
 def finish():
-    if active and complete:
-        payload = ("SOMNA-READS-1\n" + "".join(p+"\n" for p in sorted(opened)) + "END\n").encode()
+    if os.getpid() == owner and active and complete:
+        header = "WORKSPACE" if children else "OPEN"
+        payload = ("SOMNA-READS-2\n" + header + "\n" + "".join(p+"\n" for p in sorted(opened)) + "END\n").encode()
         with open(output, "xb") as stream:
             stream.write(payload)
 
@@ -58,15 +63,17 @@ def instrument(command, output):
 
 
 def decode(output):
-    limit = 32768 * 65 + 18
+    limit = 32768 * 65 + 28
     with output.open("rb") as f:
         raw = f.read(limit + 1)
-    if len(raw) > limit or not raw.startswith(b"SOMNA-READS-1\n") or not raw.endswith(b"END\n"):
+    if len(raw) > limit or not raw.startswith(b"SOMNA-READS-2\n") or not raw.endswith(b"END\n"):
         raise ValueError("incomplete read observation")
-    values = raw.split(b"\n")[1:-2]
+    scope, *values = raw.split(b"\n")[1:-2]
+    if scope not in (b"OPEN", b"WORKSPACE") or len(values) > 32768:
+        raise ValueError("invalid observation scope")
     if any(not re.fullmatch(b"[a-f0-9]{64}", v) for v in values):
         raise ValueError("invalid read observation")
-    return {v.decode("ascii") for v in values}
+    return {v.decode("ascii") for v in values}, scope == b"WORKSPACE"
 
 
 def match(observed, before, after):
@@ -82,5 +89,5 @@ def match(observed, before, after):
     return result
 
 
-def fingerprint(base, learned, files):
-    return digest(["reads/1", base, {p: files.get(p) for p in learned}])
+def fingerprint(base, learned, files, wide):
+    return digest(["reads/2", wide, base, {p: files.get(p) for p in learned}])

@@ -22,6 +22,7 @@ def arm(args, force):
                 "exit_code",
                 "blocked",
                 "trace_reads",
+                "trace_workspace",
                 "runtime_inputs",
             )
             if k in item

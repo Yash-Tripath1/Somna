@@ -50,7 +50,9 @@ The runner uses an in-process CPython audit hook for open attempts with read acc
 
 A temporary report holds path digests, with a cap of 32,768 distinct in-repository observations. Only paths matched against Git-visible files enter evidence. Missing or malformed reports prevent a pass. An observed file changing between snapshots makes the run unstable. Failures cannot teach new inputs. Paths and hashes may reveal private metadata. The audit hook is diagnostic and runs inside trusted test code.
 
-Open attempts can overestimate reads. The hook cannot guarantee coverage of subprocesses, native I/O, ignored files, directory listings, existence checks, environment variables, files absent at both snapshots, future branches, transient edits or path aliases. Keep declaring these dependencies where possible. Tracing applies to the runner process only. Use `somna shadow` and regular forced checks to look for omissions.
+Open attempts can overestimate reads. A subprocess can open files without notifying its parent. When the hook detects a subprocess launch or fork, Somna requires the entire Git-visible tree to be stable and supported. It then tracks all visible files for that task, including subsequent additions. This conservative mode persists in the task cache and appears as `trace_workspace` in JSON. Changes to unrelated files now trigger the task. Keep the cache outside the repository or in a Git-ignored folder.
+
+The hook cannot guarantee coverage of unobserved child processes, native I/O, ignored files, directory listings, existence checks, environment variables, files absent at both snapshots, future branches, transient edits or path aliases. Keep declaring these dependencies where possible. The hook runs in the test process only. A new state directory resets learned scope. Use `somna shadow` and regular forced checks to look for omissions.
 
 ## Everyday use
 

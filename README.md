@@ -33,7 +33,7 @@ uv run somna check --worktree
 
 Somna follows local Python imports for pytest and unittest by default. `somna plan --json` lists discovered paths and any reason for tracking all visible Python files. Keep data files, configuration and lockfiles in explicit inputs.
 
-For tests that read local data, set `trace_reads = true` in a pytest or unittest responsibility. A stable successful run learns extra Git-visible inputs. Inspect `runtime_inputs` in `somna plan --json`. Continue declaring critical inputs and auditing with shadow. See [runtime tracking and limits](docs/responsibilities.md#runtime-file-tracking).
+For tests that read local data, set `trace_reads = true` in a pytest or unittest responsibility. A stable successful run learns extra Git-visible inputs. Inspect `runtime_inputs` in `somna plan --json`. Detected subprocess launches broaden verification to the entire Git-visible tree. Continue declaring critical inputs and auditing with shadow. See [runtime tracking and limits](docs/responsibilities.md#runtime-file-tracking).
 
 The suite depends on the scanner. `--with-deps` includes missing or stale prerequisites. To audit reuse in a trusted checkout, `uv run somna shadow` runs selective verification followed by forced verification. Checks can execute twice. Use `uv run somna run --all` to run all outstanding tasks. To configure pytest, unittest or Ruff on another project, see [the responsibilities guide](docs/responsibilities.md). Tests can execute arbitrary project code. Run them only in a trusted checkout.
 
