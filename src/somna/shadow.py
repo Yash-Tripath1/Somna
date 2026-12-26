@@ -14,7 +14,16 @@ def arm(args, force):
     for item in tasks.run_rows(repo, args.state_dir, rows, force, args.reader):
         results[item["name"]] = {
             k: item[k]
-            for k in ("status", "ran", "fingerprint", "seconds", "exit_code", "blocked")
+            for k in (
+                "status",
+                "ran",
+                "fingerprint",
+                "seconds",
+                "exit_code",
+                "blocked",
+                "trace_reads",
+                "runtime_inputs",
+            )
             if k in item
         }
     return {"seconds": round(perf_counter() - start, 6), "tasks": results}

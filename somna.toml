@@ -11,6 +11,7 @@ inputs = ["pyproject.toml", "uv.lock"]
 
 [responsibilities.suite]
 runner = "pytest"
+trace_reads = true
 targets = ["tests"]
 inputs = ["experiments", "docs", "somna.toml"]
 depends_on = ["scanner"]

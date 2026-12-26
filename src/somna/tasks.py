@@ -10,10 +10,11 @@ import sys
 import tempfile
 import time
 import tomllib
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import workspace
+from . import reads, workspace
 from .core import digest
 from .discovery import Discovery
 from .monitor import cache_root, load, persist, require, selection
@@ -41,10 +42,15 @@ def config(repo, raw=None):
             isinstance(spec, dict)
             and {"runner", "targets"}
             <= set(spec)
-            <= {"runner", "targets", "inputs", "timeout", "depends_on", "discovery"},
-            f"{name}: check runner, targets, inputs, depends_on, discovery and timeout",
+            <= {"runner", "targets", "inputs", "timeout", "depends_on", "discovery", "trace_reads"},
+            f"{name}: check runner, targets, inputs, depends_on, discovery, trace_reads and timeout",
         )
         require(spec["runner"] in RUNNERS, f"{name}: choose pytest, unittest or ruff")
+        if "trace_reads" in spec:
+            require(
+                spec["runner"] != "ruff" and type(spec["trace_reads"]) is bool,
+                f"{name}: trace_reads must be a boolean for Python tests",
+            )
         if spec["runner"] != "ruff":
             spec.setdefault("discovery", "imports")
         require(
@@ -135,10 +141,22 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
     requested = set(selected)
     selected = ordered(specs, selected)
     paths = {name: specs[name]["inputs"] + specs[name]["targets"] for name in selected}
+    states = {
+        name: cache_root(state_dir) / ("task-" + digest([str(repo), name]) + ".json")
+        for name in selected
+    }
+    history = {name: load(path) for name, path in states.items()}
+    learned = {
+        name: (history[name] or {}).get("runtime_inputs", [])
+        if specs[name].get("trace_reads")
+        else []
+        for name in selected
+    }
     discover = any(specs[name].get("discovery") == "imports" for name in selected)
     files, bodies = workspace.snapshot(
         repo,
         selection(sum(paths.values(), [])),
+        extra={p for group in learned.values() for p in group},
         reader=reader,
         names=inventory,
         checked=checked,
@@ -149,8 +167,8 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
     runtimes = {}
     for name in selected:
         spec = specs[name]
-        path = cache_root(state_dir) / ("task-" + digest([str(repo), name]) + ".json")
-        old = load(path)
+        path = states[name]
+        old = history[name]
         prior = old["files"] if old else {}
         inputs = {p: v for p, v in files.items() if workspace.included(p, paths[name])}
         inferred, fallback = [], None
@@ -158,7 +176,6 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             reached, fallback = graph.follow(inputs, spec["runner"] == "pytest")
             inferred = sorted(reached - inputs.keys())
             inputs.update((p, files[p]) for p in inferred)
-        changed = sorted(p for p in inputs.keys() | prior.keys() if inputs.get(p) != prior.get(p))
         blocked = [s for s in paths[name] if not any(workspace.included(p, [s]) for p in inputs)]
         blocked.extend(p for p, v in inputs.items() if v[0] == "unsupported")
         if spec["runner"] not in runtimes:
@@ -180,6 +197,14 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         fingerprint = digest(["task/3", spec, command(spec), env, inputs])
         if upstream:
             fingerprint = digest(["depends/1", fingerprint, upstream])
+        trace = spec.get("trace_reads", False)
+        base = fingerprint
+        tracked = sorted(set(learned[name]) - inputs.keys())
+        if trace:
+            fingerprint = reads.fingerprint(base, tracked, files)
+            inputs.update((p, files[p]) for p in tracked if p in files)
+            blocked.extend(p for p in tracked if p in files and files[p][0] == "unsupported")
+        changed = sorted(p for p in inputs.keys() | prior.keys() if inputs.get(p) != prior.get(p))
         if blocked:
             status = "blocked"
         elif not old:
@@ -189,6 +214,9 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         else:
             status = old["status"]
         plans[name] = dict(
+            trace_reads=trace,
+            runtime_inputs=tracked,
+            base=base,
             discovered=inferred,
             fallback=fallback,
             depends_on=deps,
@@ -212,7 +240,7 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
 
 
 def public(row):
-    return {k: v for k, v in row.items() if k not in ("files", "state", "upstream")}
+    return {k: v for k, v in row.items() if k not in ("files", "state", "upstream", "base")}
 
 
 def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
@@ -225,18 +253,30 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status="incomplete",
+            runtime_inputs=row["runtime_inputs"],
             upstream=row["upstream"],
             at=datetime.now(UTC).isoformat(timespec="seconds"),
             files=row["files"],
             fingerprint=row["fingerprint"],
         ),
     )
-    start = time.monotonic()
+    trace = row["trace_reads"]
+    observed = None
+    if trace:
+        before, _ = workspace.snapshot(repo, [], reader=reader)
     code = None
-    with tempfile.TemporaryFile() as log:
+    with (
+        tempfile.TemporaryFile() as log,
+        tempfile.TemporaryDirectory() if trace else nullcontext() as folder,
+    ):
+        cmd = row["command"]
+        if trace:
+            output = Path(folder) / "opens"
+            cmd = reads.instrument(cmd, output)
+        start = time.monotonic()
         try:
             proc = subprocess.run(
-                row["command"],
+                cmd,
                 cwd=repo,
                 stdin=subprocess.DEVNULL,
                 stdout=log,
@@ -248,6 +288,12 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
             status = "passed" if code == 0 else "failed"
         except subprocess.TimeoutExpired:
             status = "timeout"
+        elapsed = round(time.monotonic() - start, 3)
+        if trace and status == "passed":
+            try:
+                observed = reads.decode(output)
+            except (OSError, ValueError):
+                status = "unconfirmed"
         length = log.seek(0, os.SEEK_END)
         log.seek(max(0, length - 4096))
         tail = log.read().decode("utf8", "replace")
@@ -257,11 +303,23 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         and not re.search(r"^Ran [1-9][0-9]* tests? in ", tail, re.M)
     ):
         status = "unconfirmed"
-    elapsed = round(time.monotonic() - start, 3)
     try:
+        if trace and status == "passed":
+            end, _ = workspace.snapshot(repo, [], reader=reader)
+            opened = reads.match(observed, before, end)
         after = plan(repo, state_dir, [name], reader=reader)[0]
         if after["blocked"] or after["fingerprint"] != row["fingerprint"]:
             status = "unstable"
+        elif trace and status == "passed":
+            new = opened - row["files"].keys()
+            tracked = sorted(new | set(row["runtime_inputs"]))
+            updated = {**row["files"], **{p: end[p] for p in new}}
+            row = dict(
+                row,
+                runtime_inputs=tracked,
+                files=updated,
+                fingerprint=reads.fingerprint(row["base"], tracked, updated),
+            )
     except (OSError, ValueError):
         status = "unstable"
     stamp = datetime.now(UTC).isoformat(timespec="seconds")
@@ -270,6 +328,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         dict(
             status=status,
             upstream=row["upstream"],
+            runtime_inputs=row["runtime_inputs"],
             at=stamp,
             files=row["files"],
             fingerprint=row["fingerprint"],
@@ -347,6 +406,12 @@ def execute(args):
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
             if not running:
                 print("  " + subprocess.list2cmdline(item["command"]))
+            if item["trace_reads"]:
+                print(
+                    "  Runtime inputs",
+                    ascii(item["runtime_inputs"][:8]),
+                    f"({len(item['runtime_inputs'])} total)",
+                )
             if item["fallback"]:
                 print("  Tracking all Python files", ascii(item["fallback"]))
             elif item["discovered"]:

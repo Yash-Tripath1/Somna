@@ -88,7 +88,7 @@ def read_file(repo, path, info, limit):
     return raw
 
 
-def requests(names, scopes, kinds, *, python_sources=False):
+def requests(names, scopes, kinds, *, python_sources=False, extra=()):
     for name in sorted(set(names.split(b"\0"))):
         if not name or name.endswith(b"/"):
             continue
@@ -100,19 +100,27 @@ def requests(names, scopes, kinds, *, python_sources=False):
                 if included(path, scopes) and PurePosixPath(path).suffix.lower() in kinds
                 else b"?",
             )
-        elif included(path, scopes) or (python_sources and path.endswith(".py")):
+        elif path in extra or included(path, scopes) or (python_sources and path.endswith(".py")):
             yield path, b"r"
 
 
 def snapshot(
-    repo, scopes, kinds=None, *, reader=None, names=None, checked=None, python_sources=False
+    repo,
+    scopes,
+    kinds=None,
+    *,
+    reader=None,
+    names=None,
+    checked=None,
+    python_sources=False,
+    extra=(),
 ):
     """Share hashes only within the same observation. Never use cached stat data across polls."""
     files, payloads = {}, {}
     if names is None:
         names = visible(repo)
     batch = []
-    for path, op in requests(names, scopes, kinds, python_sources=python_sources):
+    for path, op in requests(names, scopes, kinds, python_sources=python_sources, extra=extra):
         if checked is not None and op == b"r":
             if path not in checked:
                 continue

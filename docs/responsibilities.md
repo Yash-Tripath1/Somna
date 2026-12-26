@@ -33,6 +33,25 @@ If a reachable source cannot be parsed, exceeds 1 MiB, or shows recognized dynam
 
 Static analysis can miss runtime path changes, import hooks, aliases, generated code, ignored files, plugins and non-Python inputs. It can overselect conditional imports. Keep data, runner configuration, lockfiles and unusual module roots declared. Audit with shadow mode after changing configuration.
 
+## Runtime file tracking
+
+Opt in separately per pytest or unittest task. For example, if a test opens value.txt but the configuration only names tests, try this in a trusted checkout.
+
+```toml
+[responsibilities.unit]
+runner = "unittest"
+targets = ["tests"]
+trace_reads = true
+```
+
+Run `somna run unit` once, then `somna plan unit --json`. The `runtime_inputs` array lists learned paths beyond declared inputs and static discovery. Their content hashes participate in the task fingerprint and propagate to dependents. An edit or deletion invalidates a matching pass. Successful runs accumulate paths conservatively, so obsolete reads can cause extra work. A new state directory starts with no learned history. Turning tracing off changes the task key. Keep important files declared.
+
+The runner uses an in-process CPython audit hook for open attempts with read access. Planning, checks and watching execute no tests. A traced execution snapshots the visible working tree before the runner and again on success, using the selected Python or Rust reader. Each snapshot has a 64 MiB limit. This reads even unrelated visible files, so keep tracing opt-in on large repositories. Time reported per runner excludes these snapshots. Shadow arm times include them.
+
+A temporary report holds path digests, with a cap of 32,768 distinct in-repository observations. Only paths matched against Git-visible files enter evidence. Missing or malformed reports prevent a pass. An observed file changing between snapshots makes the run unstable. Failures cannot teach new inputs. Paths and hashes may reveal private metadata. The audit hook is diagnostic and runs inside trusted test code.
+
+Open attempts can overestimate reads. The hook cannot guarantee coverage of subprocesses, native I/O, ignored files, directory listings, existence checks, environment variables, files absent at both snapshots, future branches, transient edits or path aliases. Keep declaring these dependencies where possible. Tracing applies to the runner process only. Use `somna shadow` and regular forced checks to look for omissions.
+
 ## Everyday use
 
 ```sh

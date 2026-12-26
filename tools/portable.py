@@ -38,6 +38,7 @@ def build(output):
             "check_cli",
             "workspace",
             "tasks",
+            "reads",
             "discovery",
             "shadow",
         ):

@@ -125,6 +125,8 @@ def packet(r):
         lines.extend(["", "## Local responsibilities", ""])
         for task in r["responsibilities"]:
             lines.append(f"- {task['name']}  {task['status']}")
+            if task.get("trace_reads"):
+                lines.append(f"  Runtime inputs tracked: {len(task['runtime_inputs'])}")
             if task["waiting_for"]:
                 lines.append("  Waiting for " + ", ".join(task["waiting_for"]))
             if task["changed_dependencies"]:
@@ -185,6 +187,8 @@ def emit(r, as_json):
         elif task["changed_dependencies"]:
             reason = "changed prerequisites " + ", ".join(task["changed_dependencies"])
         print(" ", task["name"], task["status"], reason)
+        if task.get("trace_reads"):
+            print("    Runtime inputs tracked", len(task["runtime_inputs"]))
         if task.get("fallback"):
             print("    Tracking all Python files", literal(task["fallback"]))
     if r.get("plan_error"):
