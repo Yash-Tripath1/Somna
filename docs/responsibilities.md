@@ -112,6 +112,16 @@ The planner reserves predicted costs once. Before each chosen recheck the runner
 
 JSON provides `decision`, `estimate_seconds`, `cost_samples`, executed `cost_seconds` and `audit_remaining_seconds` where applicable. Runner-only time remains `seconds`. Budgeted shadow reports also give `audit_budget_seconds` and `audit_seconds`.
 
+### Risk-aware audit ranking
+
+Add `--audit-policy risk` to a budgeted plan, run or shadow command to prioritize checks with recent failures relative to their estimated cost. The default `--audit-policy oldest` preserves the previous ordering. Either explicit policy needs `--audit-budget`. Shadow applies ranking only in its selective arm.
+
+Each task remembers up to 16 completed outcomes locally under the same identity as its cost history. Actual passes and failures count, including required work, rechecks and shadow references. Reuse, timeouts, interruptions and unstable results contribute no outcomes. A changed definition, runner environment, reader path or tracing scope starts a new history. Changed file contents do not reset it. Past outcomes affect optional audit priority only.
+
+The score is failures divided by (completed checks + 4), then divided by the median estimated cost with a 0.001-second floor. The four extra observations temper small samples. This heuristic is not a calibrated failure probability. Only tasks with valid passes and known costs compete. Higher scores go first. Ties use the oldest pass, then cost and name. With no failures the order matches the default. A low-ranked or expensive check can wait indefinitely. Use periodic full verification and declare dependencies explicitly.
+
+Inspect `recent_failures`, `recent_checks` and `risk_score` in JSON for the evidence available **before** a decision. A task can be risky because its inputs often change or its tests are flaky. Neither implies that a currently cached pass is wrong.
+
 ## Shadow verification
 
 `somna shadow` executes every configured responsibility that needs work, then repeats with force. Use it only in a trusted checkout where running tests or lint twice is safe. Both passes share the working directory, environment and evidence store. The forced pass replaces earlier results, so a newly observed failure revokes a cached pass. Normal dependency gates still apply. Use one writer per state directory and keep inputs stable.

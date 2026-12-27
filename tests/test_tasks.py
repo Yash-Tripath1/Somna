@@ -308,6 +308,34 @@ def test_audit_failure_blocks_dependent(project, tmp_path, capsys, monkeypatch):
         main(["run", "--all", "--force", "--audit-budget", "1", *opts])
 
 
+def test_risk_history_and_policy(project, tmp_path, capsys):
+    opts = ["--repo", str(project), "--state-dir", str(tmp_path), "--json"]
+
+    def invoke(code, *args):
+        assert main([*args, *opts]) == code
+        return json.loads(capsys.readouterr().out)
+
+    (project / "app.py").write_text("X=0")
+    invoke(2, "run", "unit")
+    (project / "app.py").write_text("X=42")
+    invoke(0, "run", "unit")
+    risk = ["--audit-budget", "60", "--audit-policy", "risk"]
+    row = invoke(0, "plan", *risk)[0]
+    assert (row["recent_failures"], row["recent_checks"]) == (1, 2)
+    assert row["decision"] == "audit" and row["risk_score"] > 0 and "outcomes" not in row
+    assert invoke(0, "plan", "--audit-budget", "60")[0]["audit_policy"] == "oldest"
+    assert invoke(0, "run", "unit")[0]["ran"] is False
+    report = invoke(0, "shadow", *risk)
+    assert (
+        report["audit_policy"] == "risk"
+        and report["selected"]["tasks"]["unit"]["recent_checks"] == 2
+    )
+    assert invoke(0, "plan", *risk)[0]["recent_checks"] == 4
+    (project / "somna.toml").write_text(SPEC.replace("30", "35"))
+    assert invoke(2, "plan", *risk)[0]["recent_checks"] == 0
+    assert main(["run", "unit", "--audit-policy", "risk", *opts]) == 1
+
+
 def test_plan_never_runs(project, tmp_path, monkeypatch):
     def forbidden(*args):
         pytest.fail("unexpected project execution")

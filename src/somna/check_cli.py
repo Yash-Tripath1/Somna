@@ -238,6 +238,8 @@ def execute(args):
         if args.command in ("check", "watch") and not args.worktree:
             raise ValueError("--reader requires --worktree for scanning")
         native.executable(args.reader)
+    if getattr(args, "audit_policy", None) and args.audit_budget is None:
+        raise ValueError("--audit-policy requires --audit-budget")
     if args.command == "shadow":
         from . import shadow
 

@@ -1,6 +1,6 @@
 # Somna
 
-**Which checks need another run?** Somna 0.12.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.13.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Check a repository
 
@@ -36,6 +36,8 @@ Somna follows local Python imports for pytest and unittest by default. `somna pl
 For tests that read local data, set `trace_reads = true` in a pytest or unittest responsibility. A stable successful run learns extra Git-visible inputs. Inspect `runtime_inputs` in `somna plan --json`. Detected subprocess launches broaden verification to the entire Git-visible tree. Continue declaring critical inputs and auditing with shadow. See the [file tracking trial](trials/reads/README.md) for a subprocess failure and the cost of avoiding it. See [runtime tracking and limits](docs/responsibilities.md#runtime-file-tracking).
 
 Use `somna plan --audit-budget 5` to preview extra checks that fit an estimated five seconds. In a trusted checkout, `somna run --all --audit-budget 5` rechecks selected passes and still runs required work. See [cost-aware audits](docs/responsibilities.md#cost-aware-audits).
+
+Try `somna plan --audit-budget 5 --audit-policy risk` to see how recent failures and measured cost change audit priority. Oldest-pass-first stays the default.
 
 The suite depends on the scanner. `--with-deps` includes missing or stale prerequisites. To audit reuse in a trusted checkout, `uv run somna shadow` runs selective verification followed by forced verification. Checks can execute twice. Use `uv run somna run --all` to run all outstanding tasks. To configure pytest, unittest or Ruff on another project, see [the responsibilities guide](docs/responsibilities.md). Tests can execute arbitrary project code. Run them only in a trusted checkout.
 

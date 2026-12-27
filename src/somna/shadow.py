@@ -18,6 +18,7 @@ def arm(args, force):
         force,
         args.reader,
         audit_budget=None if force else args.audit_budget,
+        audit_policy=args.audit_policy or "oldest",
     ):
         results[item["name"]] = {
             k: item[k]
@@ -27,6 +28,9 @@ def arm(args, force):
                 "fingerprint",
                 "seconds",
                 "decision",
+                "risk_score",
+                "recent_failures",
+                "recent_checks",
                 "estimate_seconds",
                 "cost_seconds",
                 "cost_samples",
@@ -81,6 +85,7 @@ def execute(args):
     report = compare(selected, full, {r["name"]: r["fingerprint"] for r in final})
     report["reader"] = "native" if args.reader else "python"
     if args.audit_budget is not None:
+        report["audit_policy"] = args.audit_policy or "oldest"
         report["audit_budget_seconds"] = args.audit_budget
         report["audit_seconds"] = round(
             sum(r["cost_seconds"] for r in selected["tasks"].values() if r["decision"] == "audit"),

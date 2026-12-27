@@ -224,7 +224,12 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             ["cost/1", spec, command(spec), env, str(reader) if reader else None, wide]
         )
         costs = budget.history(old, cost_key)
+        outcomes = budget.outcomes(old, cost_key)
         plans[name] = dict(
+            outcomes=outcomes,
+            recent_failures=sum(outcomes),
+            recent_checks=len(outcomes),
+            risk_score=budget.score(outcomes, budget.estimate(costs)),
             costs=costs,
             cost_key=cost_key,
             estimate_seconds=budget.estimate(costs),
@@ -259,7 +264,7 @@ def public(row):
     return {
         k: v
         for k, v in row.items()
-        if k not in ("files", "state", "upstream", "base", "costs", "cost_key")
+        if k not in ("files", "state", "upstream", "base", "costs", "cost_key", "outcomes")
     }
 
 
@@ -276,6 +281,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
             status="incomplete",
             cost_key=row["cost_key"],
             costs=row["costs"],
+            outcomes=row["outcomes"],
             trace_workspace=row["trace_workspace"],
             runtime_inputs=row["runtime_inputs"],
             upstream=row["upstream"],
@@ -366,6 +372,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
             status=status,
             cost_key=row["cost_key"],
             costs=samples,
+            outcomes=budget.update(row["outcomes"], status),
             trace_workspace=row["trace_workspace"],
             upstream=row["upstream"],
             runtime_inputs=row["runtime_inputs"],
@@ -408,6 +415,11 @@ def add_commands(commands):
             metavar="SECONDS",
             help="soft time budget to recheck matching passes, excluding required work",
         )
+        cmd.add_argument(
+            "--audit-policy",
+            choices=("oldest", "risk"),
+            help="rank optional rechecks by oldest pass (default) or recent failures per second",
+        )
         if action == "shadow":
             continue
         cmd.add_argument(
@@ -425,19 +437,30 @@ def add_commands(commands):
             )
 
 
-def preview(rows, limit):
-    chosen = budget.choose(rows, limit or 0)
+def preview(rows, limit, policy="oldest"):
+    chosen = budget.choose(rows, limit or 0, policy)
     for row in rows:
         item = public(row)
         if limit is not None:
+            item["audit_policy"] = policy
             item["decision"] = budget.decision(row, chosen, limit)
         yield item
 
 
-def run_rows(repo, state_dir, rows, force, reader, *, announce=False, audit_budget=None):
+def run_rows(
+    repo,
+    state_dir,
+    rows,
+    force,
+    reader,
+    *,
+    announce=False,
+    audit_budget=None,
+    audit_policy="oldest",
+):
     refresh = False
     remaining = audit_budget or 0
-    chosen = budget.choose(rows, remaining)
+    chosen = budget.choose(rows, remaining, audit_policy)
     for row in rows:
         if announce:
             print("Checking", row["name"], flush=True)
@@ -448,7 +471,11 @@ def run_rows(repo, state_dir, rows, force, reader, *, announce=False, audit_budg
         if audit_budget is not None:
             if action == "audit":
                 remaining = max(0, remaining - item["cost_seconds"])
-            item.update(decision=action, audit_remaining_seconds=round(remaining, 6))
+            item.update(
+                decision=action,
+                audit_policy=audit_policy,
+                audit_remaining_seconds=round(remaining, 6),
+            )
         refresh = refresh or item["ran"]
         yield item
 
@@ -469,9 +496,10 @@ def execute(args):
             args.reader,
             announce=not args.json,
             audit_budget=args.audit_budget,
+            audit_policy=args.audit_policy or "oldest",
         )
         if running
-        else preview(rows, args.audit_budget)
+        else preview(rows, args.audit_budget, args.audit_policy or "oldest")
     )
     for item in items:
         report.append(item)
@@ -484,6 +512,12 @@ def execute(args):
                 estimate = item["estimate_seconds"]
                 price = f"{estimate:.3f}s" if estimate is not None else "unknown"
                 print(f"  {item['decision']}  estimate {price} ({item['cost_samples']} samples)")
+                if item["audit_policy"] == "risk":
+                    score = item["risk_score"]
+                    label = "unpriced" if score is None else f"{score:.4g}"
+                    print(
+                        f"  Risk priority {label} from {item['recent_failures']} failures in {item['recent_checks']} checks"
+                    )
                 if running and item["decision"] == "audit":
                     print(f"  Recheck cost {item['cost_seconds']:.3f}s")
             if not running:
