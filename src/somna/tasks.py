@@ -14,7 +14,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import reads, workspace
+from . import budget, reads, workspace
 from .core import digest
 from .discovery import Discovery
 from .monitor import cache_root, load, persist, require, selection
@@ -219,7 +219,16 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             status = "stale"
         else:
             status = old["status"]
+        # Cost history is independent of content validity. Never use it as pass evidence.
+        cost_key = digest(
+            ["cost/1", spec, command(spec), env, str(reader) if reader else None, wide]
+        )
+        costs = budget.history(old, cost_key)
         plans[name] = dict(
+            costs=costs,
+            cost_key=cost_key,
+            estimate_seconds=budget.estimate(costs),
+            cost_samples=len(costs),
             trace_reads=trace,
             trace_workspace=wide,
             runtime_inputs=tracked,
@@ -247,7 +256,11 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
 
 
 def public(row):
-    return {k: v for k, v in row.items() if k not in ("files", "state", "upstream", "base")}
+    return {
+        k: v
+        for k, v in row.items()
+        if k not in ("files", "state", "upstream", "base", "costs", "cost_key")
+    }
 
 
 def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
@@ -255,11 +268,14 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         row = plan(repo, state_dir, [name], reader=reader)[0]
     if row["status"] == "blocked" or row["status"] == "passed" and not force:
         return dict(public(row), ran=False)
+    started = time.perf_counter()
     # A cancelled or interrupted rerun must not leave the older pass in force.
     persist(
         Path(row["state"]),
         dict(
             status="incomplete",
+            cost_key=row["cost_key"],
+            costs=row["costs"],
             trace_workspace=row["trace_workspace"],
             runtime_inputs=row["runtime_inputs"],
             upstream=row["upstream"],
@@ -339,11 +355,17 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
             )
     except (OSError, ValueError):
         status = "unstable"
+    measured = max(round(time.perf_counter() - started, 6), 0.000001)
+    samples = row["costs"]
+    if status == "passed":
+        samples = (samples + [measured])[-5:]
     stamp = datetime.now(UTC).isoformat(timespec="seconds")
     persist(
         Path(row["state"]),
         dict(
             status=status,
+            cost_key=row["cost_key"],
+            costs=samples,
             trace_workspace=row["trace_workspace"],
             upstream=row["upstream"],
             runtime_inputs=row["runtime_inputs"],
@@ -357,6 +379,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
     return dict(
         public(row),
         ran=True,
+        cost_seconds=measured,
         status=status,
         seconds=elapsed,
         exit_code=code,
@@ -378,6 +401,13 @@ def add_commands(commands):
         cmd.add_argument(
             "--reader", type=Path, help="absolute path to the trusted Somna reader binary"
         )
+        policy = cmd.add_mutually_exclusive_group()
+        policy.add_argument(
+            "--audit-budget",
+            type=budget.seconds,
+            metavar="SECONDS",
+            help="soft time budget to recheck matching passes, excluding required work",
+        )
         if action == "shadow":
             continue
         cmd.add_argument(
@@ -390,15 +420,35 @@ def add_commands(commands):
             cmd.add_argument(
                 "--all", action="store_true", help="select all declared responsibilities"
             )
-            cmd.add_argument("--force", action="store_true", help="also run matching prior passes")
+            policy.add_argument(
+                "--force", action="store_true", help="also run matching prior passes"
+            )
 
 
-def run_rows(repo, state_dir, rows, force, reader, *, announce=False):
+def preview(rows, limit):
+    chosen = budget.choose(rows, limit or 0)
+    for row in rows:
+        item = public(row)
+        if limit is not None:
+            item["decision"] = budget.decision(row, chosen, limit)
+        yield item
+
+
+def run_rows(repo, state_dir, rows, force, reader, *, announce=False, audit_budget=None):
     refresh = False
+    remaining = audit_budget or 0
+    chosen = budget.choose(rows, remaining)
     for row in rows:
         if announce:
             print("Checking", row["name"], flush=True)
-        item = run_one(repo, state_dir, row["name"], force, None if refresh else row, reader=reader)
+        if refresh:
+            row = plan(repo, state_dir, [row["name"]], reader=reader)[0]
+        action = budget.decision(row, chosen, remaining)
+        item = run_one(repo, state_dir, row["name"], force or action == "audit", row, reader=reader)
+        if audit_budget is not None:
+            if action == "audit":
+                remaining = max(0, remaining - item["cost_seconds"])
+            item.update(decision=action, audit_remaining_seconds=round(remaining, 6))
         refresh = refresh or item["ran"]
         yield item
 
@@ -411,9 +461,17 @@ def execute(args):
     rows = plan(repo, args.state_dir, args.names, reader=args.reader, with_deps=args.with_deps)
     report = []
     items = (
-        run_rows(repo, args.state_dir, rows, args.force, args.reader, announce=not args.json)
+        run_rows(
+            repo,
+            args.state_dir,
+            rows,
+            args.force,
+            args.reader,
+            announce=not args.json,
+            audit_budget=args.audit_budget,
+        )
         if running
-        else map(public, rows)
+        else preview(rows, args.audit_budget)
     )
     for item in items:
         report.append(item)
@@ -422,6 +480,12 @@ def execute(args):
             if running and not item["ran"] and item["status"] == "passed":
                 suffix = " (reused, no execution)"
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
+            if "decision" in item:
+                estimate = item["estimate_seconds"]
+                price = f"{estimate:.3f}s" if estimate is not None else "unknown"
+                print(f"  {item['decision']}  estimate {price} ({item['cost_samples']} samples)")
+                if running and item["decision"] == "audit":
+                    print(f"  Recheck cost {item['cost_seconds']:.3f}s")
             if not running:
                 print("  " + subprocess.list2cmdline(item["command"]))
             if item["trace_workspace"]:

@@ -11,7 +11,14 @@ def arm(args, force):
     repo = workspace.root(args.repo)
     rows = tasks.plan(repo, args.state_dir, reader=args.reader)
     results = {}
-    for item in tasks.run_rows(repo, args.state_dir, rows, force, args.reader):
+    for item in tasks.run_rows(
+        repo,
+        args.state_dir,
+        rows,
+        force,
+        args.reader,
+        audit_budget=None if force else args.audit_budget,
+    ):
         results[item["name"]] = {
             k: item[k]
             for k in (
@@ -19,6 +26,11 @@ def arm(args, force):
                 "ran",
                 "fingerprint",
                 "seconds",
+                "decision",
+                "estimate_seconds",
+                "cost_seconds",
+                "cost_samples",
+                "audit_remaining_seconds",
                 "exit_code",
                 "blocked",
                 "trace_reads",
@@ -68,6 +80,12 @@ def execute(args):
     final = tasks.plan(workspace.root(args.repo), args.state_dir, reader=args.reader)
     report = compare(selected, full, {r["name"]: r["fingerprint"] for r in final})
     report["reader"] = "native" if args.reader else "python"
+    if args.audit_budget is not None:
+        report["audit_budget_seconds"] = args.audit_budget
+        report["audit_seconds"] = round(
+            sum(r["cost_seconds"] for r in selected["tasks"].values() if r["decision"] == "audit"),
+            6,
+        )
     if args.json:
         print(json.dumps(report, sort_keys=True))
     else:
@@ -78,6 +96,7 @@ def execute(args):
             reused = left.get("status") == "passed" and not left["ran"]
             print(
                 name,
+                left.get("decision", ""),
                 "reused" if reused else left.get("status", "absent"),
                 "->",
                 right.get("status", "absent"),
@@ -85,6 +104,10 @@ def execute(args):
         for key in ("missed", "disagreements", "incomplete"):
             if report[key]:
                 print(key, ", ".join(report[key]))
+        if args.audit_budget is not None:
+            print(
+                f"Optional rechecks {report['audit_seconds']:.3f}s against {args.audit_budget:g}s budget"
+            )
         if report["saved_seconds"] is not None:
             print(f"Forced minus selected {report['saved_seconds']:+.3f}s. Shadow ran both.")
     if report["incomplete"]:

@@ -90,6 +90,28 @@ In Somna itself, try `somna plan suite --with-deps` and then `somna run suite --
 
 Use [the reader guide](../tools/native/README.md) to build the optional helper. Pass the same absolute --reader path to plan or run to select it for task snapshots, including the check after execution. Configuration parsing, hashing, command selection and evidence recording stay in Python. Reuse depends on matching evidence across readers. A missing executable or invalid reply is an error. After a failed post-run read the result cannot establish a pass. The 0.7.0 fingerprint revision requires one fresh verification for earlier tasks.
 
+## Cost-aware audits
+
+Use an optional budget when you want an extra check on previously passing tasks. A budget is a soft allowance for rechecks. Required checks do not consume it. It is never a deadline or permission to skip stale work.
+
+```sh
+somna plan --audit-budget 5
+somna run --all --audit-budget 5
+somna shadow --audit-budget 5 --json
+```
+
+Plan previews decisions without executing tests. Named runs respect the same selection and dependency rules as ordinary runs. Shadow applies the budget only to the first arm and forces the reference. Omit the option for ordinary reuse. Zero keeps normal reuse and reports decisions. To train a new cache or get estimates after upgrading, run once with `--force` instead of a budget.
+
+- **required** tasks lack a matching pass. **blocked** tasks must wait for valid inputs or prerequisites. Actual execution rechecks prerequisites after earlier runs.
+- **audit** rechecks a matching pass. Candidates are considered oldest success first, breaking ties by lower estimate then task name. Only checks estimated to fit are chosen. Execution stays in dependency order.
+- **reuse** retains a matching pass outside the selection. **reuse-unpriced** means there is no applicable timing history. A missed estimate can leave some allowance unused.
+
+The estimate is the median of up to five successful task costs stored in local state for the task definition, runner environment, reader path and tracing scope. Inputs can change without resetting the model. Reused, failed and interrupted checks add no samples. Measurements include runner time, optional tracing and post-run verification. They exclude shared planning, between-task replanning, final evidence writes and CLI startup. Times on different machines or changing workloads can vary substantially.
+
+The planner reserves predicted costs once. Before each chosen recheck the runner compares its estimate against the remaining allowance after actual prior audit costs. It never interrupts a running test to enforce the budget. A slow audit can exceed the allowance. A failing audit replaces the cached pass and can block dependent checks. Rechecking a sample cannot guarantee correctness. Declare dependencies, run periodic full verification, and use shadow comparisons to find gaps.
+
+JSON provides `decision`, `estimate_seconds`, `cost_samples`, executed `cost_seconds` and `audit_remaining_seconds` where applicable. Runner-only time remains `seconds`. Budgeted shadow reports also give `audit_budget_seconds` and `audit_seconds`.
+
 ## Shadow verification
 
 `somna shadow` executes every configured responsibility that needs work, then repeats with force. Use it only in a trusted checkout where running tests or lint twice is safe. Both passes share the working directory, environment and evidence store. The forced pass replaces earlier results, so a newly observed failure revokes a cached pass. Normal dependency gates still apply. Use one writer per state directory and keep inputs stable.

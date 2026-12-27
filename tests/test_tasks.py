@@ -262,6 +262,52 @@ def test_shadow_drift_and_disagreement():
     assert compare(selected, full, {"unit": "b"})["incomplete"] == ["unit"]
 
 
+def test_audit_budget_and_hidden_failure(project, tmp_path, capsys):
+    (project / "somna.toml").write_text(SPEC.replace('inputs = ["app.py"]', 'discovery = "manual"'))
+
+    def call(rc, *args):
+        assert main([*args, "--repo", str(project), "--state-dir", str(tmp_path), "--json"]) == rc
+        return json.loads(capsys.readouterr().out)
+
+    first = call(0, "run", "unit", "--audit-budget", "0")[0]
+    assert first["decision"] == "required" and first["cost_seconds"] > 0
+    plan = call(0, "plan", "--audit-budget", "60")[0]
+    assert plan["decision"] == "audit" and plan["estimate_seconds"] == first["cost_seconds"]
+    (project / "app.py").write_text("X=13")
+    assert not call(0, "run", "unit", "--audit-budget", "0")[0]["ran"]
+    audit = call(2, "shadow", "--audit-budget", "60")
+    assert audit["selected"]["tasks"]["unit"]["decision"] == "audit"
+    assert audit["selected"]["tasks"]["unit"]["status"] == "failed"
+    assert not audit["missed"] and audit["audit_seconds"] > 0
+    assert call(2, "plan")[0]["cost_samples"] == 1
+    (project / "app.py").write_text("X=42")
+    repair = call(0, "run", "unit", "--audit-budget", "0")[0]
+    assert repair["decision"] == "required" and repair["ran"]
+    (project / "somna.toml").write_text(SPEC)
+    assert call(2, "plan")[0]["estimate_seconds"] is None
+
+
+def test_audit_failure_blocks_dependent(project, tmp_path, capsys, monkeypatch):
+    test = project / "tests/test_unit.py"
+    test.write_text(
+        "import os\n"
+        + test.read_text().replace("app.X,42", 'app.X,int(os.getenv("SOMNA_EXPECTED_VALUE", "42"))')
+    )
+    (project / "somna.toml").write_text(
+        SPEC + '[responsibilities.child]\nrunner="unittest"\ntargets=["tests"]\ndepends_on=["unit"]'
+    )
+    opts = ["--repo", str(project), "--state-dir", str(tmp_path), "--json"]
+    assert main(["run", "--all", *opts]) == 0
+    capsys.readouterr()
+    monkeypatch.setenv("SOMNA_EXPECTED_VALUE", "0")
+    assert main(["run", "--all", "--audit-budget", "60", *opts]) == 2
+    parent, child = json.loads(capsys.readouterr().out)
+    assert parent["decision"] == "audit" and parent["status"] == "failed"
+    assert child["decision"] == "blocked" and not child["ran"]
+    with pytest.raises(SystemExit):
+        main(["run", "--all", "--force", "--audit-budget", "1", *opts])
+
+
 def test_plan_never_runs(project, tmp_path, monkeypatch):
     def forbidden(*args):
         pytest.fail("unexpected project execution")
