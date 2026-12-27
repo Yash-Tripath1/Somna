@@ -19,6 +19,40 @@ def test_reject_budget(value):
         budget.seconds(value)
 
 
+def test_risk_only_reorders_optional_checks():
+    def task(name, last, cost, history):
+        return dict(
+            name=name,
+            last=last,
+            estimate_seconds=cost,
+            status="passed",
+            risk_score=budget.score(history, cost),
+        )
+
+    rows = [
+        task("old", "a", 1, []),
+        task("recent", "c", 1, [True, False]),
+        task("expensive", "b", 5, [True] * 10),
+        task("unknown", "a", None, [True]),
+    ]
+    assert budget.choose(rows, 1) == {"old"}
+    assert budget.choose(rows, 1, "risk") == {"recent"}
+    assert budget.choose(rows, 5, "risk") == {"recent", "old"}
+    assert budget.choose(rows, 0, "risk") == set()
+    rows[1]["status"] = "blocked"
+    assert budget.choose(rows, 1, "risk") == {"old"}
+
+
+def test_bounded_failure_memory():
+    values = budget.update([], "failed")
+    assert budget.update(values, "timeout") == values
+    assert budget.update(values, "unstable") == values
+    assert budget.outcomes({"cost_key": "a", "outcomes": values}, "b") == []
+    for _ in range(16):
+        values = budget.update(values, "passed")
+    assert len(values) == 16 and budget.score(values, 1) == 0
+
+
 def test_selection_order_and_overrun():
     def row(name, at, cost, state="passed"):
         return dict(name=name, last=at, estimate_seconds=cost, status=state)

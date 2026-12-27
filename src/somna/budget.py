@@ -30,14 +30,39 @@ def estimate(samples):
     return round(median(samples), 6) if samples else None
 
 
-def choose(rows, limit):
-    """Prefer older passes, then cheaper ones. Execution stays in dependency order."""
+def outcomes(previous, key):
+    if not previous or previous.get("cost_key") != key:
+        return []
+    values = previous.get("outcomes", [])
+    if not isinstance(values, list) or not all(type(v) is bool for v in values):
+        return []
+    return values[-16:]
+
+
+def update(values, status):
+    if status not in ("passed", "failed"):
+        return values
+    return (values + [status == "failed"])[-16:]
+
+
+def score(values, cost):
+    """Shrink short failure histories toward zero. This is a priority, not a probability."""
+    if cost is None:
+        return None
+    return sum(values) / (4 + len(values)) / max(cost, 0.001)
+
+
+def choose(rows, limit, policy="oldest"):
+    """Only reorder eligible audits. Execution stays in dependency order."""
+
+    def priority(row):
+        risk = (row.get("risk_score") or 0) if policy == "risk" else 0
+        return (-risk, row["last"] or "", row["estimate_seconds"], row["name"])
+
     chosen = set()
     remaining = limit
     candidates = [r for r in rows if r["status"] == "passed" and r["estimate_seconds"] is not None]
-    for row in sorted(
-        candidates, key=lambda r: (r["last"] or "", r["estimate_seconds"], r["name"])
-    ):
+    for row in sorted(candidates, key=priority):
         cost = row["estimate_seconds"]
         if cost <= remaining:
             remaining = round(remaining - cost, 9)
