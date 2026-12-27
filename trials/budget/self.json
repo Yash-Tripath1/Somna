@@ -1,0 +1,104 @@
+{
+  "audit_budget_seconds": 5.0,
+  "audit_seconds": 0,
+  "disagreements": [],
+  "full": {
+    "seconds": 319.254457,
+    "tasks": {
+      "lint": {
+        "blocked": [],
+        "cost_samples": 2,
+        "cost_seconds": 1.070884,
+        "estimate_seconds": 0.988338,
+        "exit_code": 0,
+        "fingerprint": "e8a1f1096de45e6d04e3304035f05a0fe300b02ab35b2af09b6e09dd560489ca",
+        "ran": true,
+        "runtime_inputs": [],
+        "seconds": 0.515,
+        "status": "passed",
+        "trace_reads": false,
+        "trace_workspace": false
+      },
+      "scanner": {
+        "blocked": [],
+        "cost_samples": 1,
+        "cost_seconds": 42.945621,
+        "estimate_seconds": 43.870902,
+        "exit_code": 0,
+        "fingerprint": "b99826bcc6f6e6acc07b1f43b939c8a82325d33b2780e95739e52ca2886c6729",
+        "ran": true,
+        "runtime_inputs": [],
+        "seconds": 42.359,
+        "status": "passed",
+        "trace_reads": false,
+        "trace_workspace": false
+      },
+      "suite": {
+        "blocked": [],
+        "cost_samples": 1,
+        "cost_seconds": 272.549476,
+        "estimate_seconds": 265.088315,
+        "exit_code": 0,
+        "fingerprint": "b84ce6dc62d60b92ec0e1e6a5f1980172968077acc15b97c895c09735e4c792e",
+        "ran": true,
+        "runtime_inputs": [],
+        "seconds": 271.422,
+        "status": "passed",
+        "trace_reads": false,
+        "trace_workspace": false
+      }
+    }
+  },
+  "incomplete": [],
+  "missed": [],
+  "reader": "native",
+  "saved_seconds": 316.435877,
+  "schema": "shadow/1",
+  "selected": {
+    "seconds": 2.81858,
+    "tasks": {
+      "lint": {
+        "audit_remaining_seconds": 5.0,
+        "blocked": [],
+        "cost_samples": 1,
+        "cost_seconds": 0.913598,
+        "decision": "required",
+        "estimate_seconds": 1.063077,
+        "exit_code": 0,
+        "fingerprint": "e8a1f1096de45e6d04e3304035f05a0fe300b02ab35b2af09b6e09dd560489ca",
+        "ran": true,
+        "runtime_inputs": [],
+        "seconds": 0.485,
+        "status": "passed",
+        "trace_reads": false,
+        "trace_workspace": false
+      },
+      "scanner": {
+        "audit_remaining_seconds": 5.0,
+        "blocked": [],
+        "cost_samples": 1,
+        "decision": "reuse",
+        "estimate_seconds": 43.870902,
+        "fingerprint": "b99826bcc6f6e6acc07b1f43b939c8a82325d33b2780e95739e52ca2886c6729",
+        "ran": false,
+        "runtime_inputs": [],
+        "status": "passed",
+        "trace_reads": false,
+        "trace_workspace": false
+      },
+      "suite": {
+        "audit_remaining_seconds": 5.0,
+        "blocked": [],
+        "cost_samples": 1,
+        "decision": "reuse",
+        "estimate_seconds": 265.088315,
+        "fingerprint": "b84ce6dc62d60b92ec0e1e6a5f1980172968077acc15b97c895c09735e4c792e",
+        "ran": false,
+        "runtime_inputs": [],
+        "status": "passed",
+        "trace_reads": false,
+        "trace_workspace": false
+      }
+    }
+  }
+}

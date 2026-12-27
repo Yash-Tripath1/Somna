@@ -1,0 +1,30 @@
+{
+  "wall": 5.10884050000459,
+  "tasks": [
+    {
+      "name": "scanner",
+      "status": "passed",
+      "decision": "reuse",
+      "estimate_seconds": 43.408262,
+      "cost_samples": 2,
+      "audit_remaining_seconds": 5.0
+    },
+    {
+      "name": "lint",
+      "status": "passed",
+      "decision": "audit",
+      "estimate_seconds": 1.063077,
+      "cost_samples": 3,
+      "cost_seconds": 1.2219,
+      "audit_remaining_seconds": 3.7781
+    },
+    {
+      "name": "suite",
+      "status": "passed",
+      "decision": "reuse",
+      "estimate_seconds": 268.818896,
+      "cost_samples": 2,
+      "audit_remaining_seconds": 3.7781
+    }
+  ]
+}
