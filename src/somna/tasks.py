@@ -134,6 +134,7 @@ def runtime(runner):
 
 
 def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_deps=False):
+    checkout = digest(workspace.checkout_identity(repo))
     inventory, checked, observed = observation if observation is not None else (None, None, {})
     specs = config(repo, observed.get(CONFIG))
     selected = list(dict.fromkeys(names or specs))
@@ -145,7 +146,14 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         name: cache_root(state_dir) / ("task-" + digest([str(repo), name]) + ".json")
         for name in selected
     }
-    history = {name: load(path) for name, path in states.items()}
+    history = {}
+    resets = {}
+    for name, path in states.items():
+        entry = load(path)
+        if entry and entry.get("checkout") != checkout:
+            resets[name] = "checkout changed" if "checkout" in entry else "legacy evidence"
+            entry = None
+        history[name] = entry
     learned = {
         name: (history[name] or {}).get("runtime_inputs", [])
         if specs[name].get("trace_reads")
@@ -166,6 +174,9 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         names=inventory,
         checked=checked,
         python_sources=discover,
+    )
+    require(
+        digest(workspace.checkout_identity(repo)) == checkout, "checkout changed during planning"
     )
     graph = Discovery(files, observed | bodies) if discover else None
     plans = {}
@@ -199,7 +210,7 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             if old
             else []
         )
-        fingerprint = digest(["task/3", spec, command(spec), env, inputs])
+        fingerprint = digest(["task/4", checkout, spec, command(spec), env, inputs])
         if upstream:
             fingerprint = digest(["depends/1", fingerprint, upstream])
         trace = spec.get("trace_reads", False)
@@ -226,6 +237,8 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
         costs = budget.history(old, cost_key)
         outcomes = budget.outcomes(old, cost_key)
         plans[name] = dict(
+            checkout=checkout,
+            reset_reason=resets.get(name),
             outcomes=outcomes,
             recent_failures=sum(outcomes),
             recent_checks=len(outcomes),
@@ -264,13 +277,18 @@ def public(row):
     return {
         k: v
         for k, v in row.items()
-        if k not in ("files", "state", "upstream", "base", "costs", "cost_key", "outcomes")
+        if k
+        not in ("files", "state", "upstream", "checkout", "base", "costs", "cost_key", "outcomes")
     }
 
 
 def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
     if row is None:
         row = plan(repo, state_dir, [name], reader=reader)[0]
+    require(
+        row["checkout"] == digest(workspace.checkout_identity(repo)),
+        "checkout changed after planning",
+    )
     if row["status"] == "blocked" or row["status"] == "passed" and not force:
         return dict(public(row), ran=False)
     started = time.perf_counter()
@@ -279,6 +297,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status="incomplete",
+            checkout=row["checkout"],
             cost_key=row["cost_key"],
             costs=row["costs"],
             outcomes=row["outcomes"],
@@ -370,6 +389,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status=status,
+            checkout=row["checkout"],
             cost_key=row["cost_key"],
             costs=samples,
             outcomes=budget.update(row["outcomes"], status),
@@ -508,6 +528,8 @@ def execute(args):
             if running and not item["ran"] and item["status"] == "passed":
                 suffix = " (reused, no execution)"
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
+            if item["reset_reason"]:
+                print("  Previous evidence ignored", item["reset_reason"])
             if "decision" in item:
                 estimate = item["estimate_seconds"]
                 price = f"{estimate:.3f}s" if estimate is not None else "unknown"

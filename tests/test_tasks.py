@@ -37,6 +37,38 @@ def test_invalid_dependencies(project, deps):
         tasks.config(project)
 
 
+def test_replacement_checkout_cannot_inherit_pass(project, tmp_path):
+    test = project / "tests/test_unit.py"
+    test.write_text(
+        "from pathlib import Path\nimport unittest\nclass Example(unittest.TestCase):\n"
+        " def test_value(self): self.assertEqual(Path('local.txt').read_text(), 'first')\n"
+    )
+    (project / "local.txt").write_text("first")
+    assert tasks.run_one(project, tmp_path, "unit")["status"] == "passed"
+    prior = tasks.plan(project, tmp_path)[0]
+    old = project.rename(tmp_path / "previous")
+    project.mkdir()
+    git(project, "init", "--template=", "-q", "-b", "main")
+    (project / "tests").mkdir()
+    for path in ("tests/test_unit.py", "somna.toml", "app.py"):
+        (project / path).write_bytes((old / path).read_bytes())
+    (project / "local.txt").write_text("second")
+    row = tasks.plan(project, tmp_path)[0]
+    assert row["status"] == "new" and row["reset_reason"] == "checkout changed"
+    assert row["fingerprint"] != prior["fingerprint"] and row["recent_checks"] == 0
+    with pytest.raises(ValueError, match="checkout changed"):
+        tasks.run_one(project, tmp_path, "unit", row=prior)
+    result = tasks.run_one(project, tmp_path, "unit")
+    assert result["ran"] and result["status"] == "failed"
+
+
+def test_git_marker_replacement(project, tmp_path):
+    assert tasks.run_one(project, tmp_path, "unit")["status"] == "passed"
+    (project / ".git").rename(tmp_path / "previous.git")
+    git(project, "init", "--template=", "-q", "-b", "main")
+    assert tasks.plan(project, tmp_path)[0]["reset_reason"] == "checkout changed"
+
+
 def test_cycle(project):
     (project / "somna.toml").write_text(
         SPEC + 'depends_on=["b"]\n' + SPEC.replace(".unit", ".b") + 'depends_on=["unit"]'

@@ -28,6 +28,30 @@ def discover(repo):
     return directory, oid.decode(), visible(directory)
 
 
+def checkout_identity(repo):
+    """Distinguish a reused directory name without keying on every commit or edit."""
+
+    def identity(info):
+        if (
+            not info.st_ino
+            or stat.S_ISLNK(info.st_mode)
+            or (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        ):
+            raise ValueError("cannot identify working tree for task reuse")
+        return info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", None)
+
+    directory = identity(repo.lstat())
+    marker = (repo / ".git").lstat()
+    git_id = identity(marker)
+    pointer = None
+    if stat.S_ISREG(marker.st_mode):
+        # Linked worktrees use a pointer file. Never open the path it names.
+        pointer = hashlib.sha256(read_file(repo, ".git", marker, 65536)).hexdigest()
+    elif not stat.S_ISDIR(marker.st_mode):
+        raise ValueError("unsupported .git marker")
+    return str(repo), directory, git_id, pointer
+
+
 def visible(repo):
     return git(repo, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
 
