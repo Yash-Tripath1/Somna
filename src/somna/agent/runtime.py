@@ -1,0 +1,143 @@
+"""Observe, rank, verify one check, then observe again."""
+
+import json
+import time
+from pathlib import Path
+
+from .. import tasks, workspace
+from ..models.priority import breakdown, rank
+
+
+def add_command(commands, interval):
+    cmd = commands.add_parser("agent", help="prioritize required checks and optionally run them")
+    cmd.add_argument("--repo", type=Path, default=Path("."))
+    cmd.add_argument("--reader", type=Path, help="absolute path to a trusted reader")
+    cmd.add_argument("--state-dir", type=Path)
+    cmd.add_argument("--json", action="store_true", help="one JSON object per event")
+    cmd.add_argument(
+        "--apply", action="store_true", help="run configured checks in a trusted checkout"
+    )
+    cmd.add_argument("--watch", action="store_true", help="keep observing until interrupted")
+    cmd.add_argument("--interval", type=interval, default=3, help="seconds between watch polls")
+
+
+def signature(rows):
+    return tuple((r["name"], r["fingerprint"], r["status"]) for r in rows)
+
+
+def summary(rows, attempted):
+    return {
+        "event": "plan",
+        "ready": rank(rows, attempted),
+        "blocked": {r["name"]: r["blocked"] for r in rows if r["status"] == "blocked"},
+        "current": [r["name"] for r in rows if r["status"] == "passed"],
+        "held": [
+            r["name"]
+            for r in rows
+            if r["name"] in attempted and r["status"] not in ("passed", "blocked")
+        ],
+    }
+
+
+def display(event, as_json):
+    if as_json:
+        print(json.dumps(event, sort_keys=True), flush=True)
+    elif event["event"] == "plan":
+        print(
+            "Ready",
+            len(event["ready"]),
+            " | Current",
+            len(event["current"]),
+            " | Blocked",
+            len(event["blocked"]),
+        )
+        for i, choice in enumerate(event["ready"], 1):
+            parts = breakdown(choice)
+            print(f"  {i}. {choice['name']}   {choice['score']:g} points   {parts}")
+        for name, reasons in event["blocked"].items():
+            print("  Waiting", name, ascii(reasons))
+        if event["held"]:
+            print("  Already tried", ", ".join(event["held"]))
+        print("  Current", ", ".join(event["current"]) or "-", flush=True)
+    elif event["event"] == "start":
+        print("Checking", event["choice"]["name"], flush=True)
+    else:
+        print(event["name"], event["status"], f"{event['seconds']}s", flush=True)
+        if event.get("output"):
+            print(ascii(event["output"]), flush=True)
+
+
+def run(args, emit, sleep=time.sleep):
+    repo = workspace.root(args.repo)
+    identity = workspace.checkout_identity(repo)
+    config = tasks.config(repo)
+
+    def observe():
+        rows = tasks.plan(repo, args.state_dir, reader=args.reader)
+        if workspace.checkout_identity(repo) != identity or tasks.config(repo) != config:
+            raise ValueError("checkout or task configuration changed. Review and restart the agent")
+        return rows
+
+    # Hold unsuccessful checks until their inputs change. No background retry storm.
+    tried = {}
+    last = None
+    candidate = None
+    while True:
+        rows = observe()
+        current = signature(rows)
+        if args.watch and (current != candidate or current == last):
+            candidate = current
+            sleep(args.interval)
+            continue
+        tried = {
+            r["name"]: r["fingerprint"]
+            for r in rows
+            if tried.get(r["name"]) == r["fingerprint"] and r["status"] != "passed"
+        }
+        attempted = set(tried)
+        report = summary(rows, attempted)
+        emit(report)
+        while args.apply and report["ready"]:
+            choice = report["ready"][0]
+            name = choice["name"]
+            row = next(r for r in rows if r["name"] == name)
+            emit({"event": "start", "choice": choice})
+            result = tasks.run_one(repo, args.state_dir, name, row=row, reader=args.reader)
+            attempted.add(name)
+            tried[name] = result["fingerprint"]
+            emit(
+                {
+                    "event": "result",
+                    "name": name,
+                    "status": result["status"],
+                    "seconds": result["seconds"],
+                    "output": result["output"] if result["status"] != "passed" else "",
+                }
+            )
+            if args.watch and result["status"] == "unstable":
+                raise ValueError("inputs changed during verification. Review and restart the agent")
+            rows = observe()
+            # Edits after a stable result are new work. Debounce again before executing it.
+            if args.watch and any(
+                r["name"] in attempted
+                and tried[r["name"]] != r["fingerprint"]
+                and r["status"] != "passed"
+                for r in rows
+            ):
+                last = None
+                break
+            report = summary(rows, attempted)
+            emit(report)
+        else:
+            last = signature(rows)
+        if not args.watch:
+            return 2 if args.apply and len(report["current"]) != len(rows) else 0
+        candidate = None
+        sleep(args.interval)
+
+
+def execute(args):
+    try:
+        return run(args, lambda event: display(event, args.json))
+    except KeyboardInterrupt:
+        return 0

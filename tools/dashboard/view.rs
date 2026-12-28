@@ -62,6 +62,51 @@ impl Canvas {
     }
 }
 
+impl Canvas {
+    fn guide(mut self, height: usize, enabled: bool) -> String {
+        self.pair(PANEL, "  ◐ SOMNA   /   Quick guide", WHITE, "? back", SKY);
+        self.line(BASE, &[("  Which checks need another run?", LILAC)]);
+        for (state, meaning) in [
+            ("passed", "Earlier pass still applies"),
+            ("new", "No result to reuse yet"),
+            ("stale", "Inputs changed. Check again."),
+            ("blocked", "Needs a check, file or tool"),
+            ("failed", "Last run found a problem"),
+        ] {
+            self.line(
+                BASE,
+                &[
+                    ("  ", WHITE),
+                    (&format!("{:<10}", state.to_uppercase()), tone(state)),
+                    (meaning, WHITE),
+                ],
+            );
+        }
+        self.line(PANEL, &[("  Reusable time is an estimate.", SKY)]);
+        self.line(BASE, &[("  1  Checks     Why a check needs work", WHITE)]);
+        self.line(BASE, &[("  2  Findings   Syntax and link issues", WHITE)]);
+        self.line(
+            BASE,
+            &[("  3  Run log    Results from this session", WHITE)],
+        );
+        if enabled {
+            self.line(BASE, &[("  r  Recheck one     a  Run pending", MINT)]);
+            self.line(BASE, &[("  Review the prompt. Confirm with y.", MUTED)]);
+        } else {
+            self.line(BASE, &[("  Monitor only. For a trusted project,", SKY)]);
+            self.line(
+                BASE,
+                &[("  restart with --allow-run to run checks.", MUTED)],
+            );
+        }
+        while self.lines.len() < height - 1 {
+            self.line(BASE, &[])
+        }
+        self.line(PANEL, &[("  ? back to dashboard    q quit", WHITE)]);
+        self.lines.join("\x1e")
+    }
+}
+
 impl Board {
     pub(super) fn render(
         &mut self,
@@ -79,6 +124,9 @@ impl Board {
             color,
             lines: vec![],
         };
+        if self.help {
+            return c.guide(h, enabled);
+        }
         let wide = w >= 78;
         let meta = |n: usize| self.meta.get(n).map_or("-", String::as_str);
         let mode = if !busy.is_empty() {
@@ -326,7 +374,7 @@ impl Board {
             } else {
                 &self.confirm
             };
-            c.line(PANEL, &[(&format!("  Run {what} + dependencies?"), AMBER)]);
+            c.line(PANEL, &[(&format!("  Run {what} + prerequisites?"), AMBER)]);
             c.line(PANEL, &[("  y confirm    any other key cancels", WHITE)]);
         } else {
             let note = if !self.message.is_empty() {
@@ -335,10 +383,20 @@ impl Board {
                 busy
             } else if !self.error().is_empty() {
                 "Scan or plan error   See Checks"
+            } else if self.tab == 0 && !self.lists[1].is_empty() {
+                "2 review scanner findings"
+            } else if self.tab == 0 && count > 0 && pass == count {
+                if enabled {
+                    "All checks current    r recheck selected"
+                } else {
+                    "All checks current    Monitoring edits"
+                }
+            } else if self.tab == 0 && count == 0 {
+                "2 view findings    ? help"
             } else if enabled && self.tab != 0 {
                 "1 checks    a run pending"
             } else if enabled {
-                "r recheck + deps    a run pending"
+                "a run pending    r recheck selected"
             } else {
                 "Monitor only   --allow-run enables checks"
             };
@@ -357,9 +415,9 @@ impl Board {
                 ],
             );
             let help = if wide {
-                "  ↑↓ move   Tab switch   n next pending   [ ] scroll   g refresh   q quit"
+                "  ↑↓ move  Tab switch  n pending  [ ] scroll  g refresh  ? help  q quit"
             } else {
-                "  j/k move   Tab next   g refresh   q quit"
+                "  j/k move   Tab next   ? help   q quit"
             };
             c.line(PANEL, &[(help, WHITE)]);
         }

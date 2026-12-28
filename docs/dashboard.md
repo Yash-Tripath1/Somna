@@ -11,12 +11,26 @@ python dist/somna.pyz dashboard --ui $ui --repo PATH
 
 On Linux use `--ui "$PWD/dist/somna-ui"` instead. The installed `somna dashboard` command accepts the same options. Use an absolute path to a trusted binary. The UI is distributed separately from the Python wheel. For the Windows bundle, extract it outside the repository, open a terminal in your checkout and run `C:\path\to\dashboard.cmd`. The launcher also accepts `--repo PATH`.
 
+## What just happened?
+
+Say you edit a comment in `tests/test_workspace.py` in Somna. The dashboard can change before a single test runs.
+
+1. **Scanner and lint become stale.** Both checks cover the edited file. Their last results apply to its previous contents. Even a comment changes the file.
+2. **Suite becomes blocked.** Somna's configuration requires the scanner to pass before the full test suite can run.
+3. **Choose what to do.** Inspect the changed paths. In a trusted checkout with runs enabled, press **a** and confirm with **y** to run pending checks. Press **3** to see the results. A failed check means the runner reported a problem.
+4. **If you undo the edit instead**, Somna can reuse the old passes when all tracked inputs match again and the old evidence is still available.
+
+The same file can affect several checks. Somna compares the inputs each check tracks. It cannot tell whether a change to the code matters just by reading its filename.
+
 ## Using the dashboard
+
+When checks need work, the top [agent recommendation](agent.md) appears in that check's details. The dashboard's **a** key still uses the original dependency order. Use the agent command to run in weighted order.
 
 The default view polls working files every three seconds and updates local scanner evidence. It never starts project checks automatically. Use `--interval 10` for slower polling, `--state-dir PATH` for separate local evidence or `--reader ABSOLUTE_PATH` for the optional Rust file reader. Use a UTF-8 terminal with at least 47 columns and 14 rows. Set `NO_COLOR=1` for a plain theme.
 
 | Key | Action |
 | --- | --- |
+| ? | Open or close the quick guide. Run keys are inactive while the guide is open |
 | Tab or 1, 2, 3 | Switch between checks, scanner findings and the session run log |
 | Up / Down or k / j | Select a row and inspect the details below |
 | n | Jump to the next check without a current pass |

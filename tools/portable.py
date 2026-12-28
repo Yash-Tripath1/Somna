@@ -1,4 +1,4 @@
-"""Build the check, watch, plan, run and shadow edition using only Python."""
+"""Build the portable verification tools using only Python."""
 
 import sys
 import zipfile
@@ -37,6 +37,10 @@ def build(output):
             "native",
             "check_cli",
             "dashboard",
+            "agent/__init__",
+            "agent/runtime",
+            "models/__init__",
+            "models/priority",
             "workspace",
             "tasks",
             "budget",

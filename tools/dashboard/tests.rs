@@ -8,6 +8,26 @@ fn board() -> Board {
     b
 }
 #[test]
+fn help_explains_status_and_cannot_start_work() {
+    let mut b = board();
+    b.event("?", "", true);
+    for (w, h) in [(46, 14), (80, 24)] {
+        let frame = b.render(w, h, "", true, false);
+        assert_eq!(frame.split('\x1e').count(), h);
+        assert!(frame.contains("Inputs changed") && frame.contains("Confirm with y"));
+        assert!(!frame.contains('…'));
+    }
+    assert!(b.render(80, 24, "", false, false).contains("--allow-run"));
+    b.event("a", "", true);
+    assert_eq!(b.event("y", "", true), "");
+    b.event("?", "", true);
+    assert!(b.render(80, 24, "", true, false).contains("unit0"));
+    b.event("r", "", true);
+    b.event("?", "", true);
+    assert!(!b.help && b.confirm.is_empty());
+}
+
+#[test]
 fn bounded_screen() {
     let mut b = board();
     for (w, h) in [(46, 14), (78, 20), (100, 32), (200, 60)] {

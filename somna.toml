@@ -13,6 +13,6 @@ inputs = ["pyproject.toml", "uv.lock"]
 [responsibilities.suite]
 runner = "pytest"
 targets = ["tests"]
-inputs = ["experiments", "docs", "somna.toml"]
+inputs = ["experiments", "docs", "somna.toml", "tools/portable.py"]
 depends_on = ["scanner"]
 timeout = 600

@@ -23,6 +23,7 @@ struct Board {
     scroll: usize,
     confirm: String,
     message: String,
+    help: bool,
 }
 
 impl Board {
@@ -48,6 +49,13 @@ impl Board {
                 self.scroll = 0;
                 return format!("run {name}");
             }
+            return String::new();
+        }
+        if key == "?" {
+            self.help = !self.help;
+            return String::new();
+        }
+        if self.help && key != "q" {
             return String::new();
         }
         match key {

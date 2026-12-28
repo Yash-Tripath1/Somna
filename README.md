@@ -1,6 +1,10 @@
 # Somna
 
-**Which checks need another run?** Somna 0.15.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.16.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+
+## Local verification agent
+
+Run `somna agent` to see which checks need work and which one Somna would try first. It weighs recent failures, how many checks are waiting and the estimated runtime. Only the order changes. In a trusted checkout, `somna agent --apply` works through pending checks and replans after each result. Add `--watch` to keep working as files change. See the [agent guide and code map](docs/agent.md).
 
 ## Live terminal dashboard
 
@@ -11,7 +15,7 @@ python tools/native/build.py --dashboard
 uv run somna dashboard --ui (Resolve-Path dist/somna-ui.exe).Path
 ```
 
-Press **n** for the next pending check, **Tab** to switch views and **q** to exit. Add `--allow-run` in a trusted project to recheck a selected task with **r** or run pending checks with **a**. Both require confirmation. See the [dashboard guide](docs/dashboard.md) for Linux paths, portable builds, keyboard controls and limits.
+Press **?** for a quick guide, **n** for the next pending check, **Tab** to switch views and **q** to exit. Add `--allow-run` in a trusted project to recheck a selected task with **r** or run pending checks with **a**. Both require confirmation. See the [dashboard guide](docs/dashboard.md) for Linux paths, portable builds, keyboard controls and limits.
 
 ## Check a repository
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 
 from . import tasks, workspace
+from .models.priority import breakdown, rank
 
 
 def add_command(commands, interval):
@@ -40,10 +41,29 @@ def record(*fields):
     return "\t".join(map(field, fields)) + "\n"
 
 
+def explanation(row):
+    state = row["status"]
+    if state == "blocked":
+        waiting = ", ".join(row["waiting_for"])
+        if waiting:
+            return f"Needs a pass from {waiting} before this check can run."
+        return "Check the missing or unsupported inputs and tools listed above."
+    return {
+        "passed": "The tracked inputs still match a successful run. No rerun needed.",
+        "new": "Run this check to establish a result for the current inputs.",
+        "stale": "The previous result covers different inputs. Run again to check this version.",
+        "failed": "The last run failed. Review its output in the run log if available.",
+        "incomplete": "This run is in progress or was interrupted. Wait for any active run to finish.",
+        "timeout": "The check exceeded its time limit. Review its duration and timeout.",
+        "unstable": "Inputs may have changed during the run. Retry once edits have stopped.",
+        "unconfirmed": "Somna could not verify all the inputs. Review the runner output.",
+    }.get(state, "No reusable pass. Review the last run.")
+
+
 def details(row):
     state = row["status"]
     if row["blocked"]:
-        yield "Waiting on " + ", ".join(row["blocked"])
+        yield "Blocked by " + ", ".join(row["blocked"])
     elif row["reset_reason"]:
         yield "Reset / " + row["reset_reason"]
     elif row["environment_changed"]:
@@ -53,13 +73,15 @@ def details(row):
     elif state == "new":
         yield "First verification"
     elif row["changed"]:
-        yield f"{len(row['changed'])} inputs changed"
+        count = len(row["changed"])
+        yield "1 input changed" if count == 1 else f"{count} inputs changed"
     elif row["changed_dependencies"]:
         yield "Prerequisites changed"
     elif state == "stale":
         yield "Configuration or runner changed"
     else:
         yield "Last run / " + state
+    yield explanation(row)
     if row["changed_dependencies"]:
         yield "Updated / " + ", ".join(row["changed_dependencies"])
     if row["environment_changed"]:
@@ -70,7 +92,9 @@ def details(row):
             yield f"+ {len(row['changed']) - 20} more inputs"
     yield "Command / python " + " ".join(row["command"][1:])
     if row["estimate_seconds"] is not None:
-        yield f"Estimate / {seconds(row['estimate_seconds'])}s from {row['cost_samples']} samples"
+        samples = row["cost_samples"]
+        unit = "sample" if samples == 1 else "samples"
+        yield f"Estimate / {seconds(row['estimate_seconds'])}s from {samples} {unit}"
     if row["depends_on"]:
         yield "Requires / " + ", ".join(row["depends_on"])
     if row["fallback"]:
@@ -99,14 +123,24 @@ def snapshot(repo, report):
         time.strftime("%H:%M:%S"),
         report.get("plan_error", ""),
     )
-    for row in report.get("responsibilities", []):
+    rows = report.get("responsibilities", [])
+    ranked = rank(rows, set())
+    for row in rows:
+        hint = []
+        if ranked and row["name"] == ranked[0]["name"]:
+            choice = ranked[0]
+            hint = [f"Agent suggests this first / points from {breakdown(choice)}"]
+        reason, meaning, *more = details(row)
         yield record(
             "task",
             row["name"],
             row["status"],
             row["runner"],
             seconds(row["estimate_seconds"]),
-            *details(row),
+            reason,
+            meaning,
+            *hint,
+            *more,
         )
     for path, line, code, detail in findings[:200]:
         yield record("issue", f"{path}:{line}" if line else path, code, "", "", code, detail)

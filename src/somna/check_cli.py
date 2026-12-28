@@ -17,7 +17,9 @@ LIMITS = (
 
 def add_commands(commands):
     from . import dashboard
+    from .agent import runtime
 
+    runtime.add_command(commands, interval)
     dashboard.add_command(commands, interval)
     tasks.add_commands(commands)
     for name, summary in [
@@ -247,6 +249,10 @@ def execute(args):
         native.executable(args.reader)
     if getattr(args, "audit_policy", None) and args.audit_budget is None:
         raise ValueError("--audit-policy requires --audit-budget")
+    if args.command == "agent":
+        from .agent import runtime
+
+        return runtime.execute(args)
     if args.command == "dashboard":
         from . import dashboard
 

@@ -52,6 +52,34 @@ def project(tmp_path):
     )
 
 
+def test_explains_edit_and_restoration(project):
+    path = project.repo / "tests/test_demo.py"
+    path.write_text("import unittest\nclass Demo(unittest.TestCase):\n def test_ok(self): pass\n")
+    original = path.read_bytes()
+    spec = project.repo / "somna.toml"
+    spec.write_text(
+        spec.read_text() + spec.read_text().replace(".unit]", ".suite]") + 'depends_on=["unit"]\n'
+    )
+    events = SimpleQueue()
+    project.allow_run = True
+    previous = dashboard.update(project, "", {}, events)
+    verified = dashboard.update(project, "*", previous, events)
+    path.write_bytes(original + b"# comment only\n")
+    changed = dashboard.update(project, "", {}, events)["responsibilities"]
+    assert [r["status"] for r in changed] == ["stale", "blocked"]
+    lines = list(dashboard.details(changed[0]))
+    assert lines[0] == "1 input changed" and "different inputs" in lines[1]
+    assert "~ tests/test_demo.py" in lines
+    assert "Needs a pass from unit" in dashboard.explanation(changed[1])
+    path.write_bytes(original)
+    restored = dashboard.update(project, "", {}, events)
+    assert [r["status"] for r in restored["responsibilities"]] == ["passed", "passed"]
+    assert [r["last"] for r in restored["responsibilities"]] == [
+        r["last"] for r in verified["responsibilities"]
+    ]
+    assert "No rerun needed" in dashboard.explanation(restored["responsibilities"][0])
+
+
 def test_escape_frame():
     value = dashboard.field("foo\nrun *\t\x1b[2J\x1e\x7f\u202e")
     assert value.isascii() and value.isprintable()
