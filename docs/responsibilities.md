@@ -23,6 +23,25 @@ Use runner = "unittest" and one test directory for Python's unittest discovery. 
 
 Use lowercase names beginning with a letter. Targets and inputs are literal repository-relative files or directory trees with forward slashes. Targets always contribute to the fingerprint. Include shared test fixtures, relevant configuration and lockfiles. There are no shell commands, globs or extra arguments in the configuration. The optional timeout is in seconds, from 1 to 3600.
 
+## Checkout and environment changes
+
+Somna 0.14 requires a fresh verification for older task records. A path alone cannot distinguish a checkout from a different repository later placed at the same location. Somna now binds task fingerprints to the resolved root path and filesystem identities of the root and its .git entry. For a linked worktree it also fingerprints the .git pointer file. If the identity changes, the task starts new, without importing the old pass, learned inputs, timing or failure history. Plan JSON shows `reset_reason`. A missing or unsupported marker prevents planning.
+
+These checks are best effort. Filesystems can recycle identifiers. Reusing the same directory and Git metadata while changing branches or commits intentionally keeps the same checkout identity. Somna still checks the selected inputs. It cannot detect every external change or transient edit.
+
+To invalidate a check when a non-secret setting changes, add an optional list to the responsibility.
+
+```toml
+[responsibilities.unit]
+runner = "pytest"
+targets = ["tests"]
+env_inputs = ["PYTEST_ADDOPTS", "APP_MODE"]
+```
+
+Names must be distinct conventional variable names, up to 64 per task. Somna distinguishes an unset variable from an empty value. Changes invalidate the pass and propagate to dependents. `somna plan --json` includes the names and `environment_changed`. Somna itself tracks the native test helper setting on the scanner so changing it also invalidates the dependent suite.
+
+Somna stores a combined digest instead of the original values. Do not list credentials or secrets. Guesses can be checked against digests, and test output can independently expose values. Trust the configuration and local state. A path-valued setting tracks the string only. Declare relevant file contents separately.
+
 ## Python dependency discovery in 0.10
 
 For pytest and unittest, `discovery = "imports"` is the default. The first plan after upgrading invalidates old test passes. Explicit targets, inputs and prerequisites still apply. Ruff only uses declared paths. Set `discovery = "manual"` on a test task to rely entirely on its declarations, for example to reproduce 0.9 selection. Omitting a dependency in manual mode can hide a failure.
@@ -132,6 +151,6 @@ Exit 0 requires all passes. Exit 2 reports failures or disagreements. Exit 1 cov
 
 ## Limits of evidence
 
-An unchanged input fingerprint can miss undeclared dependencies, ignored files, environment variables, dependency drift, external services, transient changes and flaky tests. It includes the normalized task definition, Python executable and version, platform family, runner version, file paths, modes and content hashes. It excludes ignored untracked files. Unreadable or oversized inputs prevent verification. Up to 64 MiB of selected files are hashed per planning pass. Symlinks and Windows reparse points are unsupported.
+An unchanged input fingerprint can miss undeclared dependencies, ignored files, undeclared environment variables, dependency drift, external services, transient changes and flaky tests. It includes the normalized task definition, Python executable and version, platform family, runner version, file paths, modes and content hashes. It excludes ignored untracked files. Unreadable or oversized inputs prevent verification. Up to 64 MiB of selected files are hashed per planning pass. Symlinks and Windows reparse points are unsupported.
 
 Monitoring rereads files, even when parsing is skipped. For inexpensive checks the monitoring cost can outweigh the saved execution. Run the full suite with --force before release. Run is not a sandbox. Timeouts apply to the direct process and may leave descendants. Do not run untrusted test code.

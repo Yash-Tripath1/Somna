@@ -61,6 +61,16 @@ def test_disk_mode(repo, tmp_path):
     )
 
 
+def test_linked_worktree_pointer_identity(tmp_path):
+    marker = tmp_path / ".git"
+    marker.write_text("gitdir: /first")
+    before = workspace.checkout_identity(tmp_path)
+    (tmp_path / "new.md").write_text("unrelated")
+    assert workspace.checkout_identity(tmp_path) == before
+    marker.write_text("gitdir: /other")
+    assert workspace.checkout_identity(tmp_path) != before
+
+
 def test_script_permissions(repo):
     import os
 

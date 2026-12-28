@@ -1,6 +1,6 @@
 # Somna
 
-**Which checks need another run?** Somna 0.13.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.14.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Check a repository
 
@@ -38,6 +38,8 @@ For tests that read local data, set `trace_reads = true` in a pytest or unittest
 Use `somna plan --audit-budget 5` to preview extra checks that fit an estimated five seconds. In a trusted checkout, `somna run --all --audit-budget 5` rechecks selected passes and still runs required work. See [cost-aware audits](docs/responsibilities.md#cost-aware-audits).
 
 Try `somna plan --audit-budget 5 --audit-policy risk` to see how recent failures and measured cost change audit priority. Oldest-pass-first stays the default.
+
+Passes are scoped to a checkout. Use `env_inputs` to track non-secret settings that affect your checks. See [checkout and environment changes](docs/responsibilities.md#checkout-and-environment-changes) before upgrading.
 
 The suite depends on the scanner. `--with-deps` includes missing or stale prerequisites. To audit reuse in a trusted checkout, `uv run somna shadow` runs selective verification followed by forced verification. Checks can execute twice. Use `uv run somna run --all` to run all outstanding tasks. To configure pytest, unittest or Ruff on another project, see [the responsibilities guide](docs/responsibilities.md). Tests can execute arbitrary project code. Run them only in a trusted checkout.
 
