@@ -187,6 +187,10 @@ def emit(r, as_json):
         elif task["changed_dependencies"]:
             reason = "changed prerequisites " + ", ".join(task["changed_dependencies"])
         print(" ", task["name"], task["status"], reason)
+        if task.get("reset_reason"):
+            print("    Previous evidence ignored", task["reset_reason"])
+        if task.get("environment_changed"):
+            print("    Declared environment changed")
         if task.get("trace_workspace"):
             print("    Subprocess observed. Tracking the visible working tree.")
         if task.get("trace_reads"):

@@ -42,10 +42,34 @@ def config(repo, raw=None):
             isinstance(spec, dict)
             and {"runner", "targets"}
             <= set(spec)
-            <= {"runner", "targets", "inputs", "timeout", "depends_on", "discovery", "trace_reads"},
-            f"{name}: check runner, targets, inputs, depends_on, discovery, trace_reads and timeout",
+            <= {
+                "runner",
+                "targets",
+                "inputs",
+                "timeout",
+                "depends_on",
+                "discovery",
+                "trace_reads",
+                "env_inputs",
+            },
+            f"{name}: check runner, targets, inputs, env_inputs, depends_on, discovery, trace_reads and timeout",
         )
         require(spec["runner"] in RUNNERS, f"{name}: choose pytest, unittest or ruff")
+        names = spec.get("env_inputs", [])
+        require(
+            isinstance(names, list)
+            and len(names) <= 64
+            and all(
+                isinstance(k, str) and re.fullmatch("[A-Za-z_][A-Za-z0-9_]{0,127}", k)
+                for k in names
+            )
+            and len({os.path.normcase(k) for k in names}) == len(names),
+            f"{name}: env_inputs must list distinct environment variable names",
+        )
+        if names:
+            spec["env_inputs"] = sorted(names)
+        else:
+            spec.pop("env_inputs", None)
         if "trace_reads" in spec:
             require(
                 spec["runner"] != "ruff" and type(spec["trace_reads"]) is bool,
@@ -133,6 +157,11 @@ def runtime(runner):
     return [sys.executable, platform.python_version(), platform.system(), version]
 
 
+def environment_key(names):
+    # Missing, empty and nonempty values are different inputs. Never persist raw values.
+    return digest([[k, os.environ.get(k)] for k in names]) if names else None
+
+
 def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_deps=False):
     checkout = digest(workspace.checkout_identity(repo))
     inventory, checked, observed = observation if observation is not None else (None, None, {})
@@ -210,7 +239,11 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             if old
             else []
         )
+        env_inputs = spec.get("env_inputs", [])
+        env_key = environment_key(env_inputs)
         fingerprint = digest(["task/4", checkout, spec, command(spec), env, inputs])
+        if env_inputs:
+            fingerprint = digest(["env/1", fingerprint, env_key])
         if upstream:
             fingerprint = digest(["depends/1", fingerprint, upstream])
         trace = spec.get("trace_reads", False)
@@ -232,12 +265,15 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             status = old["status"]
         # Cost history is independent of content validity. Never use it as pass evidence.
         cost_key = digest(
-            ["cost/1", spec, command(spec), env, str(reader) if reader else None, wide]
+            ["cost/1", spec, command(spec), env, str(reader) if reader else None, wide, env_key]
         )
         costs = budget.history(old, cost_key)
         outcomes = budget.outcomes(old, cost_key)
         plans[name] = dict(
             checkout=checkout,
+            env_key=env_key,
+            env_inputs=env_inputs,
+            environment_changed=old is not None and env_key != old.get("env_key"),
             reset_reason=resets.get(name),
             outcomes=outcomes,
             recent_failures=sum(outcomes),
@@ -278,7 +314,17 @@ def public(row):
         k: v
         for k, v in row.items()
         if k
-        not in ("files", "state", "upstream", "checkout", "base", "costs", "cost_key", "outcomes")
+        not in (
+            "files",
+            "state",
+            "upstream",
+            "checkout",
+            "env_key",
+            "base",
+            "costs",
+            "cost_key",
+            "outcomes",
+        )
     }
 
 
@@ -289,6 +335,9 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         row["checkout"] == digest(workspace.checkout_identity(repo)),
         "checkout changed after planning",
     )
+    require(
+        environment_key(row["env_inputs"]) == row["env_key"], "environment changed after planning"
+    )
     if row["status"] == "blocked" or row["status"] == "passed" and not force:
         return dict(public(row), ran=False)
     started = time.perf_counter()
@@ -298,6 +347,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         dict(
             status="incomplete",
             checkout=row["checkout"],
+            env_key=row["env_key"],
             cost_key=row["cost_key"],
             costs=row["costs"],
             outcomes=row["outcomes"],
@@ -390,6 +440,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         dict(
             status=status,
             checkout=row["checkout"],
+            env_key=row["env_key"],
             cost_key=row["cost_key"],
             costs=samples,
             outcomes=budget.update(row["outcomes"], status),
@@ -528,6 +579,8 @@ def execute(args):
             if running and not item["ran"] and item["status"] == "passed":
                 suffix = " (reused, no execution)"
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
+            if item["environment_changed"]:
+                print("  Declared environment changed")
             if item["reset_reason"]:
                 print("  Previous evidence ignored", item["reset_reason"])
             if "decision" in item:
@@ -567,7 +620,7 @@ def execute(args):
             if item["blocked"]:
                 print("  Blocked by", ascii(item["blocked"]))
             elif item["status"] == "stale" and (
-                item["changed"] or not item["changed_dependencies"]
+                item["changed"] or not (item["changed_dependencies"] or item["environment_changed"])
             ):
                 print(
                     "  Changed",

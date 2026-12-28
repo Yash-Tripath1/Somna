@@ -69,6 +69,36 @@ def test_git_marker_replacement(project, tmp_path):
     assert tasks.plan(project, tmp_path)[0]["reset_reason"] == "checkout changed"
 
 
+@pytest.mark.parametrize("names", ['"MODE"', "[1]", '["BAD=VALUE"]', '["MODE","MODE"]'])
+def test_invalid_environment_input(project, names):
+    (project / "somna.toml").write_text(SPEC + "env_inputs=" + names)
+    with pytest.raises(ValueError, match="env_inputs"):
+        tasks.config(project)
+
+
+def test_environment_changes(project, tmp_path, monkeypatch):
+    name = "SOMNA_TEST_CONTEXT"
+    monkeypatch.delenv(name, raising=False)
+    (project / "somna.toml").write_text(SPEC + 'env_inputs=["SOMNA_TEST_CONTEXT"]')
+    assert tasks.run_one(project, tmp_path, "unit")["status"] == "passed"
+    before = tasks.plan(project, tmp_path)[0]
+    monkeypatch.setenv("UNRELATED", "abc")
+    assert not tasks.run_one(project, tmp_path, "unit")["ran"]
+    monkeypatch.setenv(name, "")
+    empty = tasks.plan(project, tmp_path)[0]
+    assert empty["status"] == "stale" and empty["environment_changed"]
+    with pytest.raises(ValueError, match="environment changed"):
+        tasks.run_one(project, tmp_path, "unit", row=before)
+    monkeypatch.setenv(name, "context-value-621")
+    row = tasks.plan(project, tmp_path)[0]
+    assert row["fingerprint"] != empty["fingerprint"] and row["cost_samples"] == 0
+    result = tasks.run_one(project, tmp_path, "unit")
+    assert result["ran"] and "env_key" not in result
+    assert "context-value-621" not in json.dumps(result)
+    assert "context-value-621" not in next(tmp_path.glob("task-*.json")).read_text()
+    assert tasks.plan(project, tmp_path)[0]["status"] == "passed"
+
+
 def test_cycle(project):
     (project / "somna.toml").write_text(
         SPEC + 'depends_on=["b"]\n' + SPEC.replace(".unit", ".b") + 'depends_on=["unit"]'

@@ -1,6 +1,7 @@
 # Somna checks these inputs on disk. Only run and shadow execute verification tasks.
 [responsibilities.scanner]
 runner = "pytest"
+env_inputs = ["SOMNA_TEST_READER", "PYTEST_ADDOPTS", "PYTHONWARNINGS"]
 targets = ["tests/test_monitor.py", "tests/test_workspace.py", "tests/test_native.py"]
 inputs = ["src/somna", "tools/native", "pyproject.toml", "uv.lock"]
 
