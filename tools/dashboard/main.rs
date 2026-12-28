@@ -57,6 +57,19 @@ impl Board {
                 self.tab = key.parse::<usize>().map_or((self.tab + 1) % 3, |i| i - 1);
                 self.scroll = 0;
             }
+            "n" => {
+                self.tab = 0;
+                self.scroll = 0;
+                let size = self.rows().len();
+                if let Some(i) = (1..=size)
+                    .map(|d| (self.cursor[0] + d) % size)
+                    .find(|&i| self.rows()[i].status != "passed")
+                {
+                    self.cursor[0] = i;
+                } else {
+                    self.message = "No pending checks".into()
+                }
+            }
             "j" | "k" | "up" | "down" => {
                 let n = self.cursor[self.tab];
                 self.cursor[self.tab] = if key == "j" || key == "down" {

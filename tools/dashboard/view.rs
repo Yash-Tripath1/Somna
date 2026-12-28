@@ -107,7 +107,7 @@ impl Board {
         );
         let source = if wide {
             format!(
-                "  {}   ·   {} reader   ·   {} files   {} parsed / {} reused",
+                "  {}  ·  {}  ·  {} files   {} parsed / {} reused",
                 meta(1),
                 meta(2),
                 meta(3),
@@ -124,12 +124,7 @@ impl Board {
         let pass = tasks.iter().filter(|r| r.status == "passed").count();
         let failed = tasks
             .iter()
-            .filter(|r| {
-                matches!(
-                    r.status.as_str(),
-                    "failed" | "timeout" | "unstable" | "incomplete" | "unconfirmed"
-                )
-            })
+            .filter(|r| matches!(r.status.as_str(), "failed" | "timeout"))
             .count();
         let pending = count - pass - failed;
         let total: f64 = tasks
@@ -219,14 +214,17 @@ impl Board {
             };
             let available = w - 16 - right.len().min(w - 16);
             let name_width = if wide && self.tab == 0 {
-                (available / 2).min(28)
+                (available / 2).min(21)
             } else {
                 available
             };
             let reason = if name_width < available {
-                fit(
-                    row.detail.first().map_or("", String::as_str),
-                    available - name_width,
+                format!(
+                    "{}  ",
+                    fit(
+                        row.detail.first().map_or("", String::as_str),
+                        available - name_width - 2,
+                    )
                 )
             } else {
                 String::new()
@@ -274,14 +272,20 @@ impl Board {
                 .into(),
             )
         }
-        let lines: Vec<_> = detail
-            .iter()
-            .flat_map(|s| {
-                s.as_bytes()
-                    .chunks(w - 5)
-                    .map(|chunk| std::str::from_utf8(chunk).unwrap())
-            })
-            .collect();
+        // The wire format uses printable ASCII, so byte offsets are also columns.
+        let mut lines = Vec::new();
+        for text in &detail {
+            let mut rest = text.as_str();
+            while rest.len() > w - 5 {
+                let n = rest[..w - 5]
+                    .rfind(' ')
+                    .filter(|i| *i > w / 3)
+                    .unwrap_or(w - 5);
+                lines.push(&rest[..n]);
+                rest = rest[n..].trim_start();
+            }
+            lines.push(rest);
+        }
         let space = h - c.lines.len() - 3;
         let offset = self.scroll.min(lines.len().saturating_sub(space));
         let more = if lines.len() > space {
@@ -322,10 +326,7 @@ impl Board {
             } else {
                 &self.confirm
             };
-            c.line(
-                PANEL,
-                &[(&format!("  Run {what} + required dependencies?"), AMBER)],
-            );
+            c.line(PANEL, &[(&format!("  Run {what} + dependencies?"), AMBER)]);
             c.line(PANEL, &[("  y confirm    any other key cancels", WHITE)]);
         } else {
             let note = if !self.message.is_empty() {
@@ -334,6 +335,8 @@ impl Board {
                 busy
             } else if !self.error().is_empty() {
                 "Scan or plan error   See Checks"
+            } else if enabled && self.tab != 0 {
+                "1 checks    a run pending"
             } else if enabled {
                 "r recheck + deps    a run pending"
             } else {
@@ -354,7 +357,7 @@ impl Board {
                 ],
             );
             let help = if wide {
-                "  ↑↓ move    Tab switch    [ ] scroll    g refresh    q quit"
+                "  ↑↓ move   Tab switch   n next pending   [ ] scroll   g refresh   q quit"
             } else {
                 "  j/k move   Tab next   g refresh   q quit"
             };

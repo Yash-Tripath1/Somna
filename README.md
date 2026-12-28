@@ -1,6 +1,17 @@
 # Somna
 
-**Which checks need another run?** Somna 0.14.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.15.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+
+## Live terminal dashboard
+
+Follow checks, inspect changed inputs and review scanner findings in a Rust terminal interface. From the Somna source directory in PowerShell with Rust and Python 3.11+ installed, run
+
+```powershell
+python tools/native/build.py --dashboard
+uv run somna dashboard --ui (Resolve-Path dist/somna-ui.exe).Path
+```
+
+Press **n** for the next pending check, **Tab** to switch views and **q** to exit. Add `--allow-run` in a trusted project to recheck a selected task with **r** or run pending checks with **a**. Both require confirmation. See the [dashboard guide](docs/dashboard.md) for Linux paths, portable builds, keyboard controls and limits.
 
 ## Check a repository
 

@@ -30,7 +30,10 @@ def add_command(commands, interval):
 
 def field(value):
     # Keep project-controlled text out of the terminal control and framing alphabets.
-    return str(value)[:1024].encode("unicode_escape").decode("ascii").replace("\\\\", "\\")
+    text = str(value)
+    if len(text) > 1024:
+        text = text[:1021] + "..."
+    return text.encode("unicode_escape").decode("ascii").replace("\\\\", "\\")
 
 
 def record(*fields):
@@ -66,6 +69,8 @@ def details(row):
         if len(row["changed"]) > 20:
             yield f"+ {len(row['changed']) - 20} more inputs"
     yield "Command / python " + " ".join(row["command"][1:])
+    if row["estimate_seconds"] is not None:
+        yield f"Estimate / {seconds(row['estimate_seconds'])}s from {row['cost_samples']} samples"
     if row["depends_on"]:
         yield "Requires / " + ", ".join(row["depends_on"])
     if row["fallback"]:
@@ -316,7 +321,7 @@ def execute(args):
                 _, lines = draw(
                     ui,
                     shutil.get_terminal_size((100, 24)),
-                    "",
+                    "2" if report.get("issues") and not report.get("plan_error") else "",
                     "",
                     False,
                     False,

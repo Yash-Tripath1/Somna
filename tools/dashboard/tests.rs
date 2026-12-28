@@ -21,6 +21,17 @@ fn bounded_screen() {
     }
 }
 #[test]
+fn next_pending_wraps_and_skips_passes() {
+    let mut b = board();
+    b.lists[0][5].status = "stale".into();
+    b.cursor[0] = 17;
+    b.event("n", "", false);
+    assert_eq!(b.cursor[0], 5);
+    b.lists[0].clear();
+    b.event("n", "", false);
+    assert_eq!(b.message, "No pending checks");
+}
+#[test]
 fn confirmation_requires_permission_and_idle() {
     let mut b = board();
     for (busy, allow) in [("running", true), ("", false)] {
