@@ -36,6 +36,7 @@ def build(output):
             "monitor",
             "native",
             "check_cli",
+            "dashboard",
             "workspace",
             "tasks",
             "budget",
