@@ -36,6 +36,7 @@ def build(output):
             "monitor",
             "native",
             "check_cli",
+            "initialize",
             "dashboard",
             "agent/__init__",
             "agent/runtime",

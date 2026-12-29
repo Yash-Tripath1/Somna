@@ -16,9 +16,10 @@ LIMITS = (
 
 
 def add_commands(commands):
-    from . import dashboard
+    from . import dashboard, initialize
     from .agent import runtime
 
+    initialize.add_command(commands)
     runtime.add_command(commands, interval)
     dashboard.add_command(commands, interval)
     tasks.add_commands(commands)
@@ -245,6 +246,10 @@ def inspect(args):
 
 
 def execute(args):
+    if args.command == "init":
+        from . import initialize
+
+        return initialize.execute(args)
     if args.reader is not None:
         if args.command in ("check", "watch") and not args.worktree:
             raise ValueError("--reader requires --worktree for scanning")

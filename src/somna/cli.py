@@ -104,7 +104,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
-            case "agent" | "dashboard" | "check" | "watch" | "plan" | "run" | "shadow":
+            case "init" | "agent" | "dashboard" | "check" | "watch" | "plan" | "run" | "shadow":
                 from .check_cli import execute
 
                 return execute(args)
