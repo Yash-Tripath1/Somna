@@ -1,6 +1,6 @@
 # Somna
 
-**Which checks need another run?** Somna 0.19.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.20.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Start in a Python project
 
@@ -23,6 +23,8 @@ Run `somna agent` to see which checks need work and which one Somna would try fi
 ### Learn from check outcomes
 
 In a trusted checkout, use `somna agent --apply --collect` to save numerical examples locally. Check progress with `somna learn`. Once both passes and failures have accumulated, you can train a [small failure predictor](docs/learning.md). Estimates are optional and never change check order or count as a pass. See the [historical lint trial](trials/learning/README.md) for the first model and its limits.
+
+After investigating a failure, record its cause with `somna learn --label ID regression` or `somna learn --label ID environment`. Unresolved failures stay unknown. See the [Windows bug and missing dependency replay](trials/review/README.md).
 
 ### Live services and local failure hints
 

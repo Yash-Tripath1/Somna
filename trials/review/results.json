@@ -1,0 +1,42 @@
+[
+  {
+    "intervention": "regression",
+    "steps": [
+      {
+        "status": "passed",
+        "clue": null,
+        "followup": null,
+        "cause": null
+      },
+      {
+        "status": "failed",
+        "clue": "unknown",
+        "followup": "none",
+        "cause": "unknown"
+      },
+      {
+        "status": "passed",
+        "clue": "unknown",
+        "followup": "restored_pass",
+        "cause": "unknown"
+      }
+    ]
+  },
+  {
+    "intervention": "environment",
+    "steps": [
+      {
+        "status": "failed",
+        "clue": "dependency",
+        "followup": "none",
+        "cause": "unknown"
+      },
+      {
+        "status": "passed",
+        "clue": "dependency",
+        "followup": "passed",
+        "cause": "unknown"
+      }
+    ]
+  }
+]
