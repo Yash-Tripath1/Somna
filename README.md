@@ -1,10 +1,16 @@
 # Somna
 
-**Which checks need another run?** Somna 0.16.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.17.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Local verification agent
 
 Run `somna agent` to see which checks need work and which one Somna would try first. It weighs recent failures, how many checks are waiting and the estimated runtime. Only the order changes. In a trusted checkout, `somna agent --apply` works through pending checks and replans after each result. Add `--watch` to keep working as files change. See the [agent guide and code map](docs/agent.md).
+
+### Live services and local failure hints
+
+For a check that contacts an API, add `network = "live"` to its responsibility. Each verification batch needs a fresh result, including dependent checks. Opt-in `network = "detect"` watches Python socket activity. Neither is a firewall. See the [network guide](docs/responsibilities.md#checks-that-depend-on-live-services) and [HTTP replay](trials/network/README.md).
+
+Failure hints use rules by default. An [optional local model](docs/local-model.md) can prioritize competing clues. The [small-model experiment](trials/triage/README.md) found strong ordering bias, so Somna withholds suggestions that change when the clues are reversed.
 
 ## Live terminal dashboard
 

@@ -36,11 +36,11 @@ network = "live"
 
 `somna run --all`, a dashboard run and each active agent batch recheck live tasks. A passing result can unblock dependent tasks during the same batch. Their passes expire too, including indirect dependents. Later plans show a stale live check and blocked dependents until it passes again. Use `--with-deps` to include prerequisites when running a named task. Unrelated local checks can still be reused. A shadow comparison runs two independent batches, so it may call the service twice.
 
-A watch session is driven by local changes. It does not poll the remote service on every idle tick. Start a new verification batch to check for a server-only change. Only run integration checks against endpoints you intend to contact, especially for paid or state-changing requests. This setting controls reuse, not network access.
+A watch session is driven by local changes by default. To detect a server-only change, start a new verification batch or explicitly enable [limited idle refreshes](agent.md#checking-for-service-changes-while-idle). Only run integration checks against endpoints you intend to contact, especially for paid or state-changing requests. This setting controls reuse, not network access.
 
 ### Detecting network activity
 
-For Python tests, set `network = "detect"` to treat a successful run as live after a socket connection, address lookup, datagram send, HTTP connection attempt or observed child launch. The parent cannot see the child's network activity, so even an offline subprocess costs a rerun in this mode. It works independently of file tracing. Plain `trace_reads = true` also detects direct socket activity, but retains its existing whole-tree fallback for subprocesses unless you add `network = "detect"`. Upgrading requires one fresh pass for previously traced checks.
+For Python tests, set `network = "detect"` to track a live dependency after a socket connection, address lookup, datagram send, HTTP connection attempt or observed child launch. The parent cannot see the child's network activity, so even an offline subprocess costs a rerun in this mode. It works independently of file tracing. Plain `trace_reads = true` also detects direct socket activity, but retains its existing whole-tree fallback for subprocesses unless you add `network = "detect"`. Upgrading requires one fresh pass for previously traced checks.
 
 The CPython audit hook records a flag, never the request, response, host or credentials. Runner output remains separate and can contain sensitive information. A missing or malformed observation cannot produce a reusable pass. Inspect `live_reason` in plan JSON for `declared`, `socket`, `subprocess` or `dependency`.
 

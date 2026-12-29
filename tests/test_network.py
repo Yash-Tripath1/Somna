@@ -105,6 +105,69 @@ def test_no_idle_network_loop_and_fresh_prerequisite_on_edit(checkout):
     ]
 
 
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--apply", "--refresh-live", "5"],
+        ["--watch", "--refresh-live", "5"],
+        ["--watch", "--apply", "--refresh-live", "1"],
+        ["--watch", "--apply", "--max-refreshes", "2"],
+        ["--watch", "--apply", "--refresh-live", "5", "--max-refreshes", "33"],
+    ],
+)
+def test_refresh_requires_explicit_bounded_execution(checkout, flags):
+    assert main(["agent", *args(checkout), *flags]) == 1
+
+
+def test_capped_idle_refresh_finds_change_and_recovers(checkout):
+    root, _ = checkout
+    # Service state lives outside the checkout. Updating it cannot trigger a file change.
+    service = root.parent / "response"
+    service.write_text("up")
+    (root / "api/test_api.py").write_text(
+        "import unittest\nfrom pathlib import Path\nclass Test(unittest.TestCase):\n"
+        " def test_api(self): self.assertEqual(Path('../response').read_text(),'up')\n"
+    )
+    (root / "local/test_api.py").write_text("raise AssertionError('unrelated')\n")
+    opts = parser().parse_args(
+        [
+            "agent",
+            *args(checkout),
+            "--watch",
+            "--apply",
+            "--interval",
+            "1",
+            "--refresh-live",
+            "5",
+            "--max-refreshes",
+            "2",
+        ]
+    )
+    now = 0
+    events = []
+
+    class Done(Exception):
+        pass
+
+    def tick(delay):
+        nonlocal now
+        now += delay
+        if now == 3:
+            service.write_text("down")
+        if now == 8:
+            service.write_text("up")
+        if now == 21:
+            raise Done
+
+    with pytest.raises(Done):
+        runtime.run(opts, lambda event: events.append((now, event)), tick, lambda: now)
+    assert [(t, e["remaining"]) for t, e in events if e["event"] == "refresh"] == [(6, 1), (11, 0)]
+    results = [e for t, e in events if e["event"] == "result"]
+    assert [r["status"] for r in results if r["name"] == "api"] == ["passed", "failed", "passed"]
+    assert [r["name"] for r in results].count("local") == 1
+    assert [r["name"] for r in results].count("consumer") == 2
+
+
 def test_invalid_mode(checkout):
     path = checkout[0] / "somna.toml"
     path.write_text(path.read_text().replace('network="live"', "network=true"))

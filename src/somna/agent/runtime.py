@@ -21,6 +21,18 @@ def add_command(commands, interval):
     diagnosis.add_options(cmd)
     cmd.add_argument("--watch", action="store_true", help="keep observing until interrupted")
     cmd.add_argument("--interval", type=interval, default=3, help="seconds between watch polls")
+    cmd.add_argument(
+        "--refresh-live",
+        type=interval,
+        metavar="SECONDS",
+        help="opt in to live checks while idle (at least five seconds, requires --watch --apply)",
+    )
+    cmd.add_argument(
+        "--max-refreshes",
+        type=int,
+        metavar="N",
+        help="extra idle batches per session, 1 to 32, default 1",
+    )
 
 
 def signature(rows):
@@ -64,6 +76,8 @@ def display(event, as_json):
         if event["held"]:
             print("  Already tried", ", ".join(event["held"]))
         print("  Current", ", ".join(event["current"]) or "-", flush=True)
+    elif event["event"] == "refresh":
+        print("Refreshing live checks. Extra batches remaining", event["remaining"], flush=True)
     elif event["event"] == "start":
         print("Checking", event["choice"]["name"], flush=True)
     else:
@@ -74,7 +88,14 @@ def display(event, as_json):
             print(diagnosis.explain(event["triage"]), flush=True)
 
 
-def run(args, emit, sleep=time.sleep):
+def run(args, emit, sleep=time.sleep, clock=time.monotonic):
+    delay = args.refresh_live
+    remaining = args.max_refreshes if args.max_refreshes is not None else 1
+    if delay is not None and (not args.watch or not args.apply or delay < 5):
+        raise ValueError("--refresh-live requires --watch --apply and at least five seconds")
+    if args.max_refreshes is not None and (not delay or not 1 <= remaining <= 32):
+        raise ValueError("--max-refreshes requires --refresh-live and 1 to 32 batches")
+    deadline = None
     triage = diagnosis.session(args)
     repo = workspace.root(args.repo)
     identity = workspace.checkout_identity(repo)
@@ -93,14 +114,26 @@ def run(args, emit, sleep=time.sleep):
     while True:
         rows = observe()
         current = signature(rows)
-        if args.watch and (current != candidate or current == last):
+        refresh = (
+            deadline is not None
+            and remaining > 0
+            and current == last
+            and clock() >= deadline
+            and any(r["live_reason"] and r["status"] != "blocked" for r in rows)
+        )
+        if args.watch and (current != candidate or (current == last and not refresh)):
             candidate = current
             sleep(args.interval)
             continue
+        if refresh:
+            remaining -= 1
+            emit(dict(event="refresh", remaining=remaining))
         tried = {
             r["name"]: r["fingerprint"]
             for r in rows
-            if tried.get(r["name"]) == r["fingerprint"] and r["status"] != "passed"
+            if tried.get(r["name"]) == r["fingerprint"]
+            and r["status"] != "passed"
+            and not (refresh and r["live_reason"])
         }
         batch = tasks.new_batch()
         attempted = set(tried)
@@ -155,6 +188,9 @@ def run(args, emit, sleep=time.sleep):
                 )
         if not args.watch:
             return 2 if args.apply and len(report["current"]) != len(rows) else 0
+        if delay:
+            # Never catch up missed intervals with a burst of requests.
+            deadline = clock() + delay
         # Live passes expire between batches. Only failed attempts are held.
         tried = {
             r["name"]: tried[r["name"]]

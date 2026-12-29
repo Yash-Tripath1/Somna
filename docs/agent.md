@@ -19,6 +19,18 @@ In watch mode two consecutive polls must agree on names, fingerprints and status
 
 Each JSON line is a plan, a start or a result. Plans distinguish ready, current, blocked and already attempted checks. Results can include the runner's failing output. Review before sharing. A one-shot preview exits 0 if planning succeeds. A one-shot apply exits 2 if any check lacks a current pass at the end. Operational errors exit 1.
 
+## Checking for service changes while idle
+
+A live service can fail or recover between edits. By default the agent makes **no extra checks when idle**. For a trusted project with safe, repeatable service tests, opt into a limited number of extra batches.
+
+```sh
+somna agent --watch --apply --refresh-live 60 --max-refreshes 2
+```
+
+This permits up to two additional batches while the checkout is idle. The first is due at least 60 seconds after the previous batch finishes. Each batch resets the timer. The poll interval can delay a run. There is no catch-up burst. Minimum delay is five seconds. With `--refresh-live` alone the allowance defaults to one extra batch. The valid range for `--max-refreshes` is 1 to 32.
+
+The allowance covers idle batches only. It does not limit individual requests, initial work, manual runs or batches triggered by edits. A single task can make many requests. Do not enable this for checks that mutate external state or incur unacceptable costs. One timer covers all declared or detected live checks, including checks treated as live because of subprocesses, and their dependents. It can retry previously failed live checks while leaving unchanged non-live failures on hold. The agent keeps watching files after the allowance runs out. JSON `refresh` events give the remaining allowance.
+
 ## Failure hints
 
 The agent now adds an inspection hint to failed checks. It uses local rules by default. [Optional local model triage](local-model.md) can prioritize competing clues with an explicit per-session limit. A live service check can pass for the current batch and still need a new run next time. See [network dependencies](responsibilities.md#checks-that-depend-on-live-services).

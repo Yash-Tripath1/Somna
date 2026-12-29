@@ -414,7 +414,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None, batch=
         except subprocess.TimeoutExpired:
             status = "timeout"
         elapsed = round(time.monotonic() - start, 3)
-        if instrument and status == "passed":
+        if instrument and status in ("passed", "failed"):
             try:
                 observed, child, network = reads.decode(output)
                 signal = "socket" if network else row["network_signal"]
@@ -427,7 +427,8 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None, batch=
                         live_reason=signal if row["live_reason"] != "declared" else "declared",
                     )
             except (OSError, ValueError):
-                status = "unconfirmed"
+                if status == "passed":
+                    status = "unconfirmed"
         length = log.seek(0, os.SEEK_END)
         log.seek(max(0, length - 4096))
         tail = log.read().decode("utf8", "replace")

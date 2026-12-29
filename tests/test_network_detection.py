@@ -42,6 +42,13 @@ def test_address_lookup_live_without_address_in_state(check, setting):
     assert "127.0.0.1" not in str(stored)
 
 
+def test_initial_failure_is_refreshable(check):
+    repo, state = check("sys.audit('socket.connect', None, 'ignored')\n  self.fail('offline')")
+    result = tasks.run_one(repo, state, "api")
+    assert result["status"] == "failed"
+    assert tasks.plan(repo, state)[0]["live_reason"] == "socket"
+
+
 def test_detect_local_check_keeps_reuse(check):
     repo, state = check("self.assertEqual(1,1)")
     assert tasks.run_one(repo, state, "api")["status"] == "passed"
