@@ -1,0 +1,143 @@
+{
+  "data_sha256": "6ba7f5e92a40655803c11f44cd9decca9ad1958359592469ef6aa7352ae575fb",
+  "results": {
+    "black": {
+      "brier": {
+        "last": 0.036148,
+        "model": 0.0734,
+        "prevalence": 0.116106,
+        "recent": 0.275403
+      },
+      "examples": 914,
+      "failures": 794,
+      "first": {
+        "different_first": 37,
+        "mixed": 91,
+        "model_hits": 88,
+        "recent_hits": 90
+      },
+      "new_blobs": {
+        "brier": {
+          "last": 0.035773,
+          "model": 0.073955,
+          "prevalence": 0.116877,
+          "recent": 0.270848
+        },
+        "examples": 900,
+        "failures": 781
+      }
+    },
+    "build": {
+      "brier": {
+        "last": 0.008565,
+        "model": 0.008247,
+        "prevalence": 0.016804,
+        "recent": 0.089852
+      },
+      "examples": 352,
+      "failures": 348,
+      "first": {
+        "different_first": 4,
+        "mixed": 4,
+        "model_hits": 4,
+        "recent_hits": 4
+      },
+      "new_blobs": {
+        "brier": {
+          "last": 0.008565,
+          "model": 0.008247,
+          "prevalence": 0.016804,
+          "recent": 0.089852
+        },
+        "examples": 352,
+        "failures": 348
+      }
+    },
+    "mkdocs": {
+      "brier": {
+        "last": 0.022557,
+        "model": 0.05766,
+        "prevalence": 0.121516,
+        "recent": 0.09807
+      },
+      "examples": 653,
+      "failures": 563,
+      "first": {
+        "different_first": 31,
+        "mixed": 46,
+        "model_hits": 46,
+        "recent_hits": 46
+      },
+      "new_blobs": {
+        "brier": {
+          "last": 0.022592,
+          "model": 0.057748,
+          "prevalence": 0.121691,
+          "recent": 0.098153
+        },
+        "examples": 652,
+        "failures": 562
+      }
+    },
+    "overall": {
+      "brier": {
+        "last": 0.02221,
+        "model": 0.057084,
+        "prevalence": 0.115659,
+        "recent": 0.145316
+      },
+      "examples": 3434,
+      "failures": 2985,
+      "first": {
+        "different_first": 117,
+        "mixed": 217,
+        "model_hits": 214,
+        "recent_hits": 216
+      },
+      "new_blobs": {
+        "brier": {
+          "last": 0.022061,
+          "model": 0.05718,
+          "prevalence": 0.115892,
+          "recent": 0.143614
+        },
+        "examples": 3419,
+        "failures": 2971
+      }
+    },
+    "pipx": {
+      "brier": {
+        "last": 0.016823,
+        "model": 0.05834,
+        "prevalence": 0.135833,
+        "recent": 0.100086
+      },
+      "examples": 1515,
+      "failures": 1280,
+      "first": {
+        "different_first": 45,
+        "mixed": 76,
+        "model_hits": 76,
+        "recent_hits": 76
+      },
+      "new_blobs": {
+        "brier": {
+          "last": 0.016823,
+          "model": 0.05834,
+          "prevalence": 0.135833,
+          "recent": 0.100086
+        },
+        "examples": 1515,
+        "failures": 1280
+      }
+    }
+  },
+  "tips": {
+    "black": "6afc958c2591bde57e9ff1c10896e8e2ff5b0dd1",
+    "build": "acd4701f6321b91023ed912f3719124413e0c376",
+    "mkdocs": "2862536793b3c67d9d83c33e0dd6d50a791928f8",
+    "pipx": "0f97fb7f36a351e9bd755dc04046b2aacd15e4ff"
+  },
+  "training": 8652,
+  "training_failures": 7908
+}

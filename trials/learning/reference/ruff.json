@@ -1,0 +1,1 @@
+{"examples":8652,"failures":7908,"features":["log_bytes","log_files","changed_fraction","history","recent_risk","last_failed"],"schema":"failure-logit/1","scope":"isolated-ruff-file","weights":[0.5302398957,0.1760489302,0.0,0.0,-0.6368692084,0.9196567538,2.8509669478]}
