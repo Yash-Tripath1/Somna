@@ -5,7 +5,8 @@ import time
 from pathlib import Path
 
 from .. import tasks, workspace
-from ..models import learning
+from ..core import digest
+from ..models import learning, predictor
 from ..models.priority import breakdown, rank
 from . import diagnosis
 
@@ -20,6 +21,7 @@ def add_command(commands, interval):
         "--apply", action="store_true", help="run configured checks in a trusted checkout"
     )
     diagnosis.add_options(cmd)
+    cmd.add_argument("--predict", type=Path, metavar="FILE", help="show advisory failure estimates")
     cmd.add_argument(
         "--collect", action="store_true", help="save local training examples with --apply"
     )
@@ -43,10 +45,13 @@ def signature(rows):
     return tuple((r["name"], r["fingerprint"], r["status"]) for r in rows)
 
 
-def summary(rows, attempted):
+def summary(rows, attempted, model=None):
+    choices = rank(rows, attempted)
+    if model:
+        predictor.annotate(model, rows, choices)
     return {
         "event": "plan",
-        "ready": rank(rows, attempted),
+        "ready": choices,
         "blocked": {r["name"]: r["blocked"] for r in rows if r["status"] == "blocked"},
         "live": {r["name"]: r["live_reason"] for r in rows if r["live_reason"]},
         "current": [r["name"] for r in rows if r["status"] == "passed"],
@@ -73,6 +78,11 @@ def display(event, as_json):
         for i, choice in enumerate(event["ready"], 1):
             parts = breakdown(choice)
             print(f"  {i}. {choice['name']}   {choice['score']:g} points   {parts}")
+            if "failure_estimate" in choice:
+                p = choice["failure_estimate"]
+                print(
+                    "     Failure estimate (advisory)", "out of scope" if p is None else f"{p:.1%}"
+                )
         for name, reasons in event["blocked"].items():
             print("  Waiting", name, ascii(reasons))
         if event["live"]:
@@ -105,6 +115,7 @@ def run(args, emit, sleep=time.sleep, clock=time.monotonic):
     triage = diagnosis.session(args)
     repo = workspace.root(args.repo)
     identity = workspace.checkout_identity(repo)
+    model = predictor.read(args.predict, digest(identity)) if args.predict else None
     config = tasks.config(repo)
 
     def observe(batch=None):
@@ -143,7 +154,7 @@ def run(args, emit, sleep=time.sleep, clock=time.monotonic):
         }
         batch = tasks.new_batch()
         attempted = set(tried)
-        report = summary(rows, attempted)
+        report = summary(rows, attempted, model)
         emit(report)
         while args.apply and report["ready"]:
             choice = report["ready"][0]
@@ -179,7 +190,7 @@ def run(args, emit, sleep=time.sleep, clock=time.monotonic):
             ):
                 last = None
                 break
-            report = summary(rows, attempted)
+            report = summary(rows, attempted, model)
             emit(report)
         else:
             last = signature(rows)

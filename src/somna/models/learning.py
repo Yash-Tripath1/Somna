@@ -70,7 +70,8 @@ def record(state_dir, before, result):
 
 
 def add_command(commands):
-    cmd = commands.add_parser("learn", help="inspect local check outcomes")
+    cmd = commands.add_parser("learn", help="inspect outcomes or train a checkout-local model")
+    cmd.add_argument("--train", type=Path, metavar="FILE", help="write a new JSON model")
     cmd.add_argument("--repo", type=Path, default=Path("."))
     cmd.add_argument("--state-dir", type=Path)
     cmd.add_argument("--json", action="store_true")
@@ -81,8 +82,17 @@ def execute(args):
     rows = samples(path(args.state_dir, checkout))
     failures = sum(r[-1] for r in rows)
     summary = dict(samples=len(rows), failures=failures, passes=len(rows) - failures, limit=LIMIT)
+    if args.train:
+        from . import predictor
+
+        split = 4 * len(rows) // 5
+        model = predictor.fit(rows[:split], checkout)
+        summary.update(training=split, holdout=predictor.evaluate(model, rows[split:]))
+        predictor.save(args.train, model)
     if args.json:
         print(json.dumps(summary, sort_keys=True))
     else:
         print(f"{len(rows)} local observations | {failures} failures | limit {LIMIT}")
+        if args.train:
+            print(f"Trained on {split} examples. Later observations:", summary["holdout"])
     return 0

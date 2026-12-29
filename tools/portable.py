@@ -43,6 +43,7 @@ def build(output):
             "agent/diagnosis",
             "models/local",
             "models/learning",
+            "models/predictor",
             "models/__init__",
             "models/priority",
             "workspace",
