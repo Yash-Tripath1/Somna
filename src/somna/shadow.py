@@ -37,6 +37,7 @@ def arm(args, force):
                 "audit_remaining_seconds",
                 "exit_code",
                 "blocked",
+                "live_reason",
                 "trace_reads",
                 "trace_workspace",
                 "runtime_inputs",

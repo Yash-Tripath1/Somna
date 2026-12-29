@@ -23,6 +23,21 @@ Use runner = "unittest" and one test directory for Python's unittest discovery. 
 
 Use lowercase names beginning with a letter. Targets and inputs are literal repository-relative files or directory trees with forward slashes. Targets always contribute to the fingerprint. Include shared test fixtures, relevant configuration and lockfiles. There are no shell commands, globs or extra arguments in the configuration. The optional timeout is in seconds, from 1 to 3600.
 
+## Checks that depend on live services
+
+A stable URL or request body does not mean the response is unchanged. When a test relies on a real API, database, external process or machine state, keep its pass within one verification batch.
+
+```toml
+[responsibilities.integration]
+runner = "pytest"
+targets = ["tests/integration"]
+network = "live"
+```
+
+`somna run --all`, a dashboard run and each active agent batch recheck live tasks. A passing result can unblock dependent tasks during the same batch. Their passes expire too, including indirect dependents. Later plans show a stale live check and blocked dependents until it passes again. Use `--with-deps` to include prerequisites when running a named task. Unrelated local checks can still be reused. A shadow comparison runs two independent batches, so it may call the service twice.
+
+A watch session is driven by local changes. It does not poll the remote service on every idle tick. Start a new verification batch to check for a server-only change. Only run integration checks against endpoints you intend to contact, especially for paid or state-changing requests. This setting controls reuse, not network access.
+
 ## Checkout and environment changes
 
 Somna 0.14 requires a fresh verification for older task records. A path alone cannot distinguish a checkout from a different repository later placed at the same location. Somna now binds task fingerprints to the resolved root path and filesystem identities of the root and its .git entry. For a linked worktree it also fingerprints the .git pointer file. If the identity changes, the task starts new, without importing the old pass, learned inputs, timing or failure history. Plan JSON shows `reset_reason`. A missing or unsupported marker prevents planning.

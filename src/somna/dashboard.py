@@ -48,6 +48,8 @@ def explanation(row):
         if waiting:
             return f"Needs a pass from {waiting} before this check can run."
         return "Check the missing or unsupported inputs and tools listed above."
+    if row.get("live_reason") and state == "stale":
+        return "Network data can change independently of files. Recheck for this batch."
     return {
         "passed": "The tracked inputs still match a successful run. No rerun needed.",
         "new": "Run this check to establish a result for the current inputs.",
@@ -64,6 +66,8 @@ def details(row):
     state = row["status"]
     if row["blocked"]:
         yield "Blocked by " + ", ".join(row["blocked"])
+    elif row.get("live_reason") and state == "stale":
+        yield "Live network check"
     elif row["reset_reason"]:
         yield "Reset / " + row["reset_reason"]
     elif row["environment_changed"]:
@@ -162,15 +166,22 @@ def run_checks(args, target, previous, events):
         shown.get(r["name"]) != r["fingerprint"] for r in rows
     ):
         raise ValueError("Inputs changed. Refresh and confirm again.")
+    batch = tasks.new_batch()
     for row in rows:
         name = row["name"]
         events.put(("busy", name))
         # Re-plan after each prerequisite, including any inputs learned by tracing.
-        current = tasks.plan(args.repo, args.state_dir, [name], reader=args.reader)[0]
+        current = tasks.plan(args.repo, args.state_dir, [name], reader=args.reader, batch=batch)[0]
         if current["command"] != row["command"] or current["checkout"] != row["checkout"]:
             raise ValueError("Check changed. Refresh and confirm again.")
         result = tasks.run_one(
-            args.repo, args.state_dir, name, target == name, current, reader=args.reader
+            args.repo,
+            args.state_dir,
+            name,
+            target == name,
+            current,
+            reader=args.reader,
+            batch=batch,
         )
         state = result["status"]
         if not result["ran"] and state == "passed":

@@ -30,6 +30,7 @@ def summary(rows, attempted):
         "event": "plan",
         "ready": rank(rows, attempted),
         "blocked": {r["name"]: r["blocked"] for r in rows if r["status"] == "blocked"},
+        "live": {r["name"]: r["live_reason"] for r in rows if r["live_reason"]},
         "current": [r["name"] for r in rows if r["status"] == "passed"],
         "held": [
             r["name"]
@@ -56,6 +57,8 @@ def display(event, as_json):
             print(f"  {i}. {choice['name']}   {choice['score']:g} points   {parts}")
         for name, reasons in event["blocked"].items():
             print("  Waiting", name, ascii(reasons))
+        if event["live"]:
+            print("  Valid this batch only", ", ".join(event["live"]))
         if event["held"]:
             print("  Already tried", ", ".join(event["held"]))
         print("  Current", ", ".join(event["current"]) or "-", flush=True)
@@ -72,8 +75,8 @@ def run(args, emit, sleep=time.sleep):
     identity = workspace.checkout_identity(repo)
     config = tasks.config(repo)
 
-    def observe():
-        rows = tasks.plan(repo, args.state_dir, reader=args.reader)
+    def observe(batch=None):
+        rows = tasks.plan(repo, args.state_dir, reader=args.reader, batch=batch)
         if workspace.checkout_identity(repo) != identity or tasks.config(repo) != config:
             raise ValueError("checkout or task configuration changed. Review and restart the agent")
         return rows
@@ -94,6 +97,7 @@ def run(args, emit, sleep=time.sleep):
             for r in rows
             if tried.get(r["name"]) == r["fingerprint"] and r["status"] != "passed"
         }
+        batch = tasks.new_batch()
         attempted = set(tried)
         report = summary(rows, attempted)
         emit(report)
@@ -102,7 +106,9 @@ def run(args, emit, sleep=time.sleep):
             name = choice["name"]
             row = next(r for r in rows if r["name"] == name)
             emit({"event": "start", "choice": choice})
-            result = tasks.run_one(repo, args.state_dir, name, row=row, reader=args.reader)
+            result = tasks.run_one(
+                repo, args.state_dir, name, row=row, reader=args.reader, batch=batch
+            )
             attempted.add(name)
             tried[name] = result["fingerprint"]
             emit(
@@ -116,7 +122,7 @@ def run(args, emit, sleep=time.sleep):
             )
             if args.watch and result["status"] == "unstable":
                 raise ValueError("inputs changed during verification. Review and restart the agent")
-            rows = observe()
+            rows = observe(batch)
             # Edits after a stable result are new work. Debounce again before executing it.
             if args.watch and any(
                 r["name"] in attempted
@@ -130,8 +136,25 @@ def run(args, emit, sleep=time.sleep):
             emit(report)
         else:
             last = signature(rows)
+            # Compare idle polls with the expired view so a live check cannot spin.
+            if args.watch and args.apply and report["live"]:
+                cold = observe()
+                last = (
+                    signature(cold)
+                    if all(
+                        a["fingerprint"] == b["fingerprint"]
+                        for a, b in zip(rows, cold, strict=True)
+                    )
+                    else None
+                )
         if not args.watch:
             return 2 if args.apply and len(report["current"]) != len(rows) else 0
+        # Live passes expire between batches. Only failed attempts are held.
+        tried = {
+            r["name"]: tried[r["name"]]
+            for r in rows
+            if r["name"] in tried and r["status"] != "passed"
+        }
         candidate = None
         sleep(args.interval)
 

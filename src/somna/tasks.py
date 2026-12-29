@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import uuid
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,10 +52,13 @@ def config(repo, raw=None):
                 "discovery",
                 "trace_reads",
                 "env_inputs",
+                "network",
             },
-            f"{name}: check runner, targets, inputs, env_inputs, depends_on, discovery, trace_reads and timeout",
+            f"{name}: check runner, targets, inputs, env_inputs, network, depends_on, discovery, trace_reads and timeout",
         )
         require(spec["runner"] in RUNNERS, f"{name}: choose pytest, unittest or ruff")
+        if "network" in spec:
+            require(spec["network"] == "live", f"{name}: network must be 'live'")
         names = spec.get("env_inputs", [])
         require(
             isinstance(names, list)
@@ -162,7 +166,14 @@ def environment_key(names):
     return digest([[k, os.environ.get(k)] for k in names]) if names else None
 
 
-def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_deps=False):
+def new_batch():
+    """A live pass may satisfy dependents in this invocation only."""
+    return uuid.uuid4().hex
+
+
+def plan(
+    repo, state_dir=None, names=(), *, reader=None, observation=None, with_deps=False, batch=None
+):
     checkout = digest(workspace.checkout_identity(repo))
     inventory, checked, observed = observation if observation is not None else (None, None, {})
     specs = config(repo, observed.get(CONFIG))
@@ -255,6 +266,9 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             inputs.update((p, files[p]) for p in tracked if p in files)
             blocked.extend(p for p in tracked if p in files and files[p][0] == "unsupported")
         changed = sorted(p for p in inputs.keys() | prior.keys() if inputs.get(p) != prior.get(p))
+        live_reason = "declared" if spec.get("network") == "live" else None
+        if not live_reason and any(plans[d]["live_reason"] for d in deps):
+            live_reason = "dependency"
         if blocked:
             status = "blocked"
         elif not old:
@@ -263,6 +277,8 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             status = "stale"
         else:
             status = old["status"]
+            if status == "passed" and live_reason and (not batch or batch != old.get("batch")):
+                status = "stale"
         # Cost history is independent of content validity. Never use it as pass evidence.
         cost_key = digest(
             ["cost/1", spec, command(spec), env, str(reader) if reader else None, wide, env_key]
@@ -284,6 +300,7 @@ def plan(repo, state_dir=None, names=(), *, reader=None, observation=None, with_
             estimate_seconds=budget.estimate(costs),
             cost_samples=len(costs),
             trace_reads=trace,
+            live_reason=live_reason,
             trace_workspace=wide,
             runtime_inputs=tracked,
             base=base,
@@ -328,9 +345,9 @@ def public(row):
     }
 
 
-def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
+def run_one(repo, state_dir, name, force=False, row=None, *, reader=None, batch=None):
     if row is None:
-        row = plan(repo, state_dir, [name], reader=reader)[0]
+        row = plan(repo, state_dir, [name], reader=reader, batch=batch)[0]
     require(
         row["checkout"] == digest(workspace.checkout_identity(repo)),
         "checkout changed after planning",
@@ -409,7 +426,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
             if wide and (before != end or any(v[0] == "unsupported" for v in end.values())):
                 raise ValueError("cannot confirm subprocess inputs")
             opened = reads.match(observed, before, end)
-        after = plan(repo, state_dir, [name], reader=reader)[0]
+        after = plan(repo, state_dir, [name], reader=reader, batch=batch)[0]
         if after["blocked"] or after["fingerprint"] != row["fingerprint"]:
             status = "unstable"
         elif trace and status == "passed":
@@ -439,6 +456,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None):
         Path(row["state"]),
         dict(
             status=status,
+            batch=batch if status == "passed" and row["live_reason"] else None,
             checkout=row["checkout"],
             env_key=row["env_key"],
             cost_key=row["cost_key"],
@@ -529,6 +547,7 @@ def run_rows(
     audit_budget=None,
     audit_policy="oldest",
 ):
+    batch = new_batch()
     refresh = False
     remaining = audit_budget or 0
     chosen = budget.choose(rows, remaining, audit_policy)
@@ -536,9 +555,17 @@ def run_rows(
         if announce:
             print("Checking", row["name"], flush=True)
         if refresh:
-            row = plan(repo, state_dir, [row["name"]], reader=reader)[0]
+            row = plan(repo, state_dir, [row["name"]], reader=reader, batch=batch)[0]
         action = budget.decision(row, chosen, remaining)
-        item = run_one(repo, state_dir, row["name"], force or action == "audit", row, reader=reader)
+        item = run_one(
+            repo,
+            state_dir,
+            row["name"],
+            force or action == "audit",
+            row,
+            reader=reader,
+            batch=batch,
+        )
         if audit_budget is not None:
             if action == "audit":
                 remaining = max(0, remaining - item["cost_seconds"])
@@ -579,6 +606,8 @@ def execute(args):
             if running and not item["ran"] and item["status"] == "passed":
                 suffix = " (reused, no execution)"
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
+            if item["live_reason"]:
+                print("  Live network check. Pass applies to this batch only.", item["live_reason"])
             if item["environment_changed"]:
                 print("  Declared environment changed")
             if item["reset_reason"]:
@@ -620,7 +649,12 @@ def execute(args):
             if item["blocked"]:
                 print("  Blocked by", ascii(item["blocked"]))
             elif item["status"] == "stale" and (
-                item["changed"] or not (item["changed_dependencies"] or item["environment_changed"])
+                item["changed"]
+                or not (
+                    item["changed_dependencies"]
+                    or item["environment_changed"]
+                    or item["live_reason"]
+                )
             ):
                 print(
                     "  Changed",

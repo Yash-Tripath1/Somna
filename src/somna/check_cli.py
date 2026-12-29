@@ -192,6 +192,8 @@ def emit(r, as_json):
         elif task["changed_dependencies"]:
             reason = "changed prerequisites " + ", ".join(task["changed_dependencies"])
         print(" ", task["name"], task["status"], reason)
+        if task.get("live_reason"):
+            print("    Network evidence expires after each batch")
         if task.get("reset_reason"):
             print("    Previous evidence ignored", task["reset_reason"])
         if task.get("environment_changed"):
