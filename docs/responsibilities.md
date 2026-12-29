@@ -4,7 +4,7 @@ A responsibility names a verification command and the working files it depends o
 
 ## Define a project
 
-Create somna.toml in the Git root. For a project with src, tests and pyproject.toml a minimal configuration is
+Use [somna init](init.md) to preview and create a starter configuration, or write somna.toml in the Git root. For a project with src, tests and pyproject.toml a minimal configuration is
 
 ```toml
 [responsibilities.unit]

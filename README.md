@@ -1,6 +1,20 @@
 # Somna
 
-**Which checks need another run?** Somna 0.17.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+**Which checks need another run?** Somna 0.18.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
+
+## Start in a Python project
+
+With Somna installed in the project's Python environment, run these commands in a Git checkout.
+
+```sh
+somna init --dry-run
+somna init
+somna plan
+```
+
+Review the proposed paths and commands. `init` creates a starter `somna.toml` at the Git root and leaves existing files alone. It never installs dependencies or runs project tests. A plan with pending work exits 2.
+
+In a trusted checkout, run `somna agent --apply` twice to see what can be reused. Edit a source file and run `somna plan` again to see which checks need work. See [project discovery](docs/init.md) for the portable build, unittest and custom layouts.
 
 ## Local verification agent
 
