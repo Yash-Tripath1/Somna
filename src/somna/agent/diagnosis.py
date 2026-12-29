@@ -24,7 +24,9 @@ def add_options(cmd):
     )
     group.add_argument("--model-port", type=int, help="127.0.0.1 port, default 8080")
     group.add_argument(
-        "--max-model-calls", type=int, help="attempts per process, 0 to 16, default 1"
+        "--max-model-calls",
+        type=int,
+        help="attempts per session, 0 to 16, two per comparison, default 2",
     )
 
 
@@ -37,12 +39,12 @@ def session(args):
     return Triage(
         args.model,
         8080 if args.model_port is None else args.model_port,
-        1 if args.max_model_calls is None else args.max_model_calls,
+        2 if args.max_model_calls is None else args.max_model_calls,
     )
 
 
 class Triage:
-    def __init__(self, model=None, port=8080, limit=1):
+    def __init__(self, model=None, port=8080, limit=2):
         if model is not None:
             local.validate(model, port)
         if type(limit) is not int or not 0 <= limit <= 16:
@@ -87,16 +89,30 @@ class Triage:
             return dict(
                 source="session", focus=focus, signals=labels, next_check=local.ACTIONS[focus]
             )
-        if not self.remaining:
+        if self.remaining < 2:
             return dict(fallback, reason="budget_exhausted")
-        self.remaining -= 1
+        # Admit a suggestion only when swapping the order of the labels preserves it.
         start = monotonic()
-        suggestion = local.suggest(self.model, self.port, evidence)
-        seconds = round(monotonic() - start, 3)
-        if "error" in suggestion:
-            return dict(fallback, reason=suggestion["error"], model_seconds=seconds)
-        self.memory[key] = suggestion["focus"]
-        return dict(source="model", signals=labels, model_seconds=seconds, **suggestion)
+        responses = []
+        for reverse in (False, True):
+            self.remaining -= 1
+            reply = local.suggest(self.model, self.port, evidence, reverse=reverse)
+            responses.append(reply)
+            if "error" in reply:
+                break
+        cost = {"model_calls": len(responses), "model_seconds": round(monotonic() - start, 3)}
+        for metric in ("prompt_tokens", "completion_tokens"):
+            if all(metric in item for item in responses):
+                cost[metric] = sum(item[metric] for item in responses)
+        if "error" in responses[-1]:
+            return dict(fallback, reason=responses[-1]["error"], **cost)
+        if responses[0]["focus"] != responses[1]["focus"]:
+            return dict(fallback, reason="order_sensitive", **cost)
+        focus = responses[0]["focus"]
+        self.memory[key] = focus
+        return dict(
+            source="model", signals=labels, focus=focus, next_check=local.ACTIONS[focus], **cost
+        )
 
 
 def explain(advice):

@@ -34,7 +34,7 @@ def failure(**override):
 def requests(monkeypatch):
     calls = []
 
-    def fake(model, port, evidence):
+    def fake(model, port, evidence, *, reverse=False):
         calls.append((model, port, evidence.facts()))
         return dict(focus="fixture", next_check=local.ACTIONS["fixture"])
 
@@ -60,13 +60,13 @@ def test_no_calls_without_permission_or_need(requests):
 
 def test_budget_dedup_and_no_mutation(requests):
     result = failure()
-    session = Triage("test", 12345, 1)
+    session = Triage("test", 12345, 2)
     assert session.inspect(result)["source"] == "model"
     assert result == failure()
     assert session.inspect(failure(changed=[]))["source"] == "session"
     assert session.inspect(failure(fingerprint="def"))["reason"] == "budget_exhausted"
     assert session.inspect(failure(output="ValueError fixture"))["reason"] == "budget_exhausted"
-    assert requests == [
+    assert requests == 2 * [
         (
             "test",
             12345,
@@ -80,8 +80,27 @@ def test_budget_dedup_and_no_mutation(requests):
     ]
 
 
+def test_disagreement_and_insufficient_budget(monkeypatch):
+    calls = []
+
+    def order_biased(model, port, evidence, *, reverse):
+        calls.append(reverse)
+        return dict(
+            focus="fixture" if not reverse else "key_error", prompt_tokens=50, completion_tokens=9
+        )
+
+    monkeypatch.setattr(local, "suggest", order_biased)
+    session = Triage("local", limit=3)
+    result = session.inspect(failure())
+    assert result["reason"] == "order_sensitive" and result["source"] == "rules"
+    assert result["prompt_tokens"] == 100 and result["completion_tokens"] == 18
+    assert "focus" not in result and result["model_calls"] == 2
+    assert session.inspect(failure())["reason"] == "budget_exhausted"
+    assert calls == [False, True]
+
+
 def test_connection_failure_costs_one_attempt(monkeypatch):
-    monkeypatch.setattr(local, "suggest", lambda *_: {"error": "unavailable"})
+    monkeypatch.setattr(local, "suggest", lambda *_, **kw: {"error": "unavailable"})
     session = Triage("local")
     assert session.inspect(failure())["reason"] == "unavailable"
     assert session.inspect(failure())["reason"] == "budget_exhausted"
@@ -132,4 +151,4 @@ def test_cli_and_dashboard_preserve_failure(tmp_path, requests, capsys):
         assert queue.get_nowait() == ("busy", "unit")
         log = queue.get_nowait()[1]
         assert source in log and "\tfailed\t" in log
-    assert len(requests) == 2
+    assert len(requests) == 4

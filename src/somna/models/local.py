@@ -86,7 +86,7 @@ class Evidence:
         }
 
 
-def payload(model, evidence):
+def payload(model, evidence, *, reverse=False):
     facts = evidence.facts()
     prompt = (
         "Select the most informative signal to investigate first in a failed Python test. "
@@ -99,6 +99,9 @@ def payload(model, evidence):
         "required": ["focus"],
         "additionalProperties": False,
     }
+    if reverse:
+        # Keep the response grammar fixed to isolate ordering in the prompt.
+        facts["signals"] = facts["signals"][::-1]
     return {
         "model": model,
         "temperature": 0,
@@ -142,9 +145,9 @@ def decode(raw, allowed):
     return result
 
 
-def suggest(model, port, evidence):
+def suggest(model, port, evidence, *, reverse=False):
     validate(model, port)
-    body = json.dumps(payload(model, evidence)).encode()
+    body = json.dumps(payload(model, evidence, reverse=reverse)).encode()
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
     try:
         conn.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})

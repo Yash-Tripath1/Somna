@@ -70,6 +70,16 @@ def test_invalid_model_or_port_never_connects(transport, alias, port):
     transport[0].assert_not_called()
 
 
+def test_reverse_changes_only_input_order():
+    a = local.payload("local", FACTS)
+    b = local.payload("local", FACTS, reverse=True)
+    info = json.loads(b["messages"][1]["content"])
+    assert info["signals"] == ["http", "assertion"]
+    info["signals"].reverse()
+    b["messages"][1]["content"] = json.dumps(info, sort_keys=True)
+    assert a == b
+
+
 def test_unknown_fields_rejected(transport):
     with pytest.raises(ValueError):
         local.suggest("local", 8080, local.Evidence("pytest", ("user provided value",), True, True))

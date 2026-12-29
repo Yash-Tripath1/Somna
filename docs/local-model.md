@@ -14,7 +14,7 @@ From a **trusted** project with a configured test runner:
 
 ```sh
 somna agent --apply --model somna-local
-somna agent --apply --watch --model somna-local --max-model-calls 3 --json
+somna agent --apply --watch --model somna-local --max-model-calls 4 --json
 somna dashboard --allow-run --ui ABSOLUTE_UI_PATH --model somna-local
 ```
 
@@ -26,7 +26,8 @@ The dashboard still asks before executing checks. The agent with `--apply` does 
 - A failure must have been observed by this invocation. A reused pass, skipped task, timeout, incomplete result or unstable check cannot trigger inference.
 - Somna looks for recognized labels in the runner's last 4 KiB. It handles common failures such as missing imports directly and removes a generic assertion label when more specific evidence exists.
 - A matching suggestion for the same task, fingerprint, live flag and labels can be reused in the current process. No model suggestion is saved to task evidence.
-- The default limit is one attempt per session, including an entire watch session. Set `--max-model-calls` from 0 to 16. Errors consume the allowance. There is no automatic retry. A model request is synchronous and can delay the next check.
+- Somna asks twice with the same labels in opposite orders. It shows a model hint only if both replies select the same label. Disagreement gives `order_sensitive` and a generic runner hint. Agreement does not establish correctness. See the [order experiment](../trials/triage/README.md).
+- The default limit is two requests per session, including an entire watch session. Set `--max-model-calls` from 0 to 16. A comparison needs two available requests. Errors consume the allowance and stop that comparison. There is no automatic retry. Model requests are synchronous and can delay the next check.
 - If the server is unreachable, a reply is malformed or the limit is exhausted, Somna falls back to a runner hint. Advice may be wrong. Inspect the actual failure.
 
 ## What crosses the loopback connection?
@@ -41,4 +42,4 @@ Raw output, task names, source text, file paths and environment values are exclu
 
 The client requests at most 32 generated tokens, limits replies to 16 KiB and uses a 20-second socket timeout. The timeout limits stalled I/O, not total wall time. A response must be complete and contain just one supported `focus` from the observed labels. Only the selected label determines the displayed inspection.
 
-Agent result events contain `triage`. Its source can be `rules`, `model` or `session`. Model attempts report `model_seconds` and successful ones include token counts if the server supplies them. An unavailable model never changes the exit code of verification.
+Agent result events contain `triage`. Its source can be `rules`, `model` or `session`. Model attempts report `model_calls` and `model_seconds` and successful ones include token counts if the server supplies them. An unavailable model never changes the exit code of verification.
