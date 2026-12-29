@@ -1,5 +1,9 @@
 # What if the server changes but the code does not?
 
+For a regression check, run `python trials/network/replay.py --verify`. The
+three opt-in modes must rerun and fail on the changed response. The default
+case is an observation only, so improving the default will also pass.
+
 Run `python trials/network/replay.py` from a Somna development environment with loopback HTTP permitted. Four temporary repositories use the same unittest and a temporary server bound to 127.0.0.1. Each initial response is `ok`. The next response is `changed` without any file edit. Compare normal selection with an unconditional run.
 
 | Configuration | Second check on Windows | Forced reference |

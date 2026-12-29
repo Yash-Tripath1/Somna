@@ -1,6 +1,30 @@
 # Contributing
 
-Run `uv sync --locked`, `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run pytest -q -W error`. Git is required. Test fixtures create temporary local histories. Keep independent hand-labeled cases when changing the generator or checker.
+## Verify a change
+
+In a trusted checkout with Git, uv and Rust on PATH, run the same checks as the
+[Windows and Linux workflow](.github/workflows/verify.yml). It targets x86-64,
+Python 3.11 and Rust 1.85.1. Close any dashboard using the binaries in `dist/`
+before rebuilding them on Windows.
+
+```sh
+uv sync --locked --python 3.11
+uv run --no-sync python tools/verify.py
+uv run --no-sync python trials/network/replay.py --verify
+```
+
+This checks lint and formatting, tests and rebuilds both Rust programs, then runs
+pytest with native integrations enabled and warnings treated as errors. It also
+recomputes the [triage summary](trials/triage/README.md) from saved observations
+and scans the checkout with an isolated portable build. No model server is needed.
+The final command requires local loopback HTTP access. It checks that the
+[network replay](trials/network/README.md) catches a changed response in all
+three protected configurations.
+
+For a quick Python-only pass, run `uv sync --locked`, `uv run somna run lint` and
+`uv run pytest -q -W error`. Without the native test variables, pytest skips
+the executable integration cases. Test fixtures create temporary local histories.
+Keep independent hand-labeled cases when changing the generator or checker.
 
 ## Add an in-process policy
 
