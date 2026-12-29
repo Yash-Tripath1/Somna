@@ -1,4 +1,4 @@
-"""Bounded Python file-open observations for trusted test processes."""
+"""Bounded Python file-open and network observations for trusted test processes."""
 
 import hashlib
 import os
@@ -11,22 +11,26 @@ from .core import digest
 BOOTSTRAP = r"""
 import atexit, hashlib, os, runpy, sys
 
-output, runner = sys.argv[1:3]
-sys.argv = sys.argv[2:]
+output, capture, runner = sys.argv[1:4]
+sys.argv = sys.argv[3:]
 root = os.path.normcase(os.getcwd()).rstrip(os.sep) + os.sep
 opened = set()
 owner = os.getpid()
 children = False
+network = False
 active = False
 complete = True
 
 def observe(event, args):
-    global active, complete, children
+    global active, complete, children, network
+    if event in ("socket.connect", "socket.getaddrinfo", "socket.gethostbyaddr", "socket.gethostbyname",
+                 "socket.getnameinfo", "socket.sendmsg", "socket.sendto", "http.client.connect"):
+        network = True
     if event in ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"):
         children = True
     if event == "somna.ready":
         active = True
-    if event != "open" or not complete:
+    if capture != "files" or event != "open" or not complete:
         return
     try:
         name, mode, flags = args
@@ -44,7 +48,8 @@ def observe(event, args):
 def finish():
     if os.getpid() == owner and active and complete:
         header = "WORKSPACE" if children else "OPEN"
-        payload = ("SOMNA-READS-2\n" + header + "\n" + "".join(p+"\n" for p in sorted(opened)) + "END\n").encode()
+        signal = "NETWORK" if network else "NONE"
+        payload = ("SOMNA-READS-3\n" + header + "\n" + signal + "\n" + "".join(p+"\n" for p in sorted(opened)) + "END\n").encode()
         with open(output, "xb") as stream:
             stream.write(payload)
 
@@ -55,25 +60,36 @@ runpy.run_module(runner, run_name="__main__", alter_sys=True)
 """
 
 
-def instrument(command, output):
+def instrument(command, output, *, files=True):
     python, flag, module, runner, *args = command
     if flag != "-B" or module != "-m" or runner not in ("unittest", "pytest"):
         raise ValueError("expected a Python test runner")
-    return [python, flag, "-c", BOOTSTRAP, str(output), runner, *args]
+    return [
+        python,
+        flag,
+        "-c",
+        BOOTSTRAP,
+        str(output),
+        "files" if files else "network",
+        runner,
+        *args,
+    ]
 
 
 def decode(output):
-    limit = 32768 * 65 + 28
+    limit = 32768 * 65 + 40
     with output.open("rb") as f:
         raw = f.read(limit + 1)
-    if len(raw) > limit or not raw.startswith(b"SOMNA-READS-2\n") or not raw.endswith(b"END\n"):
+    if len(raw) > limit or not raw.startswith(b"SOMNA-READS-3\n") or not raw.endswith(b"END\n"):
         raise ValueError("incomplete read observation")
-    scope, *values = raw.split(b"\n")[1:-2]
+    scope, signal, *values = raw.split(b"\n")[1:-2]
+    if signal not in (b"NONE", b"NETWORK"):
+        raise ValueError("invalid network signal")
     if scope not in (b"OPEN", b"WORKSPACE") or len(values) > 32768:
         raise ValueError("invalid observation scope")
     if any(not re.fullmatch(b"[a-f0-9]{64}", v) for v in values):
         raise ValueError("invalid read observation")
-    return {v.decode("ascii") for v in values}, scope == b"WORKSPACE"
+    return {v.decode("ascii") for v in values}, scope == b"WORKSPACE", signal == b"NETWORK"
 
 
 def match(observed, before, after):
@@ -90,4 +106,4 @@ def match(observed, before, after):
 
 
 def fingerprint(base, learned, files, wide):
-    return digest(["reads/2", wide, base, {p: files.get(p) for p in learned}])
+    return digest(["reads/3", wide, base, {p: files.get(p) for p in learned}])

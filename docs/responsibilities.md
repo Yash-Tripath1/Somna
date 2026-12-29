@@ -38,6 +38,14 @@ network = "live"
 
 A watch session is driven by local changes. It does not poll the remote service on every idle tick. Start a new verification batch to check for a server-only change. Only run integration checks against endpoints you intend to contact, especially for paid or state-changing requests. This setting controls reuse, not network access.
 
+### Detecting network activity
+
+For Python tests, set `network = "detect"` to treat a successful run as live after a socket connection, address lookup, datagram send, HTTP connection attempt or observed child launch. The parent cannot see the child's network activity, so even an offline subprocess costs a rerun in this mode. It works independently of file tracing. Plain `trace_reads = true` also detects direct socket activity, but retains its existing whole-tree fallback for subprocesses unless you add `network = "detect"`. Upgrading requires one fresh pass for previously traced checks.
+
+The CPython audit hook records a flag, never the request, response, host or credentials. Runner output remains separate and can contain sensitive information. A missing or malformed observation cannot produce a reusable pass. Inspect `live_reason` in plan JSON for `declared`, `socket`, `subprocess` or `dependency`.
+
+Detection can overcount local sockets and lookups. It can miss native code, inherited connections, paths not taken on the observed run, or activity outside the instrumented process. Use `network = "live"` for known integrations. Leave both settings off for fully local checks, or use recorded fixtures and declare their files as inputs. [Run the local response-change experiment](../trials/network/README.md).
+
 ## Checkout and environment changes
 
 Somna 0.14 requires a fresh verification for older task records. A path alone cannot distinguish a checkout from a different repository later placed at the same location. Somna now binds task fingerprints to the resolved root path and filesystem identities of the root and its .git entry. For a linked worktree it also fingerprints the .git pointer file. If the identity changes, the task starts new, without importing the old pass, learned inputs, timing or failure history. Plan JSON shows `reset_reason`. A missing or unsupported marker prevents planning.

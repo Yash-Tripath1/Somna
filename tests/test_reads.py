@@ -24,8 +24,8 @@ def test_observation(tmp_path):
     command = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "."]
     subprocess.run(reads.instrument(command, output), cwd=tmp_path, check=True)
     assert b"config.ini" not in output.read_bytes()
-    observed, child = reads.decode(output)
-    assert not child
+    observed, child, network = reads.decode(output)
+    assert not child and not network
     before = {"config.ini": ["100644", "hash", 7]}
     assert reads.match(observed, before, {**before, "output.txt": ["100644", "hash", 4]}) == {
         "config.ini"
@@ -35,7 +35,16 @@ def test_observation(tmp_path):
             reads.match(observed, before, after)
 
 
-@pytest.mark.parametrize("data", [b"", b"SOMNA-READS-1\n", b"SOMNA-READS-2\nOPEN\n../value\nEND\n"])
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"SOMNA-READS-1\n",
+        b"SOMNA-READS-2\nOPEN\nEND\n",
+        b"SOMNA-READS-3\nOPEN\nNONE\n../value\nEND\n",
+        b"SOMNA-READS-3\nOPEN\nUNKNOWN\nEND\n",
+    ],
+)
 def test_bad_observation(tmp_path, data):
     output = tmp_path / "log"
     output.write_bytes(data)

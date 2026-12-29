@@ -58,7 +58,11 @@ def config(repo, raw=None):
         )
         require(spec["runner"] in RUNNERS, f"{name}: choose pytest, unittest or ruff")
         if "network" in spec:
-            require(spec["network"] == "live", f"{name}: network must be 'live'")
+            require(
+                spec["network"] == "live"
+                or (spec["network"] == "detect" and spec["runner"] != "ruff"),
+                f"{name}: network must be 'live' or 'detect' (Python tests only)",
+            )
         names = spec.get("env_inputs", [])
         require(
             isinstance(names, list)
@@ -266,7 +270,8 @@ def plan(
             inputs.update((p, files[p]) for p in tracked if p in files)
             blocked.extend(p for p in tracked if p in files and files[p][0] == "unsupported")
         changed = sorted(p for p in inputs.keys() | prior.keys() if inputs.get(p) != prior.get(p))
-        live_reason = "declared" if spec.get("network") == "live" else None
+        signal = old.get("network_signal") if old and old["fingerprint"] == fingerprint else None
+        live_reason = "declared" if spec.get("network") == "live" else signal
         if not live_reason and any(plans[d]["live_reason"] for d in deps):
             live_reason = "dependency"
         if blocked:
@@ -301,6 +306,8 @@ def plan(
             cost_samples=len(costs),
             trace_reads=trace,
             live_reason=live_reason,
+            network_signal=signal,
+            detect_network=spec.get("network") == "detect",
             trace_workspace=wide,
             runtime_inputs=tracked,
             base=base,
@@ -363,6 +370,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None, batch=
         Path(row["state"]),
         dict(
             status="incomplete",
+            network_signal=row["network_signal"],
             checkout=row["checkout"],
             env_key=row["env_key"],
             cost_key=row["cost_key"],
@@ -377,18 +385,19 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None, batch=
         ),
     )
     trace = row["trace_reads"]
+    instrument = trace or row["detect_network"]
     observed = None
     if trace:
         before, _ = workspace.snapshot(repo, [], reader=reader)
     code = None
     with (
         tempfile.TemporaryFile() as log,
-        tempfile.TemporaryDirectory() if trace else nullcontext() as folder,
+        tempfile.TemporaryDirectory() if instrument else nullcontext() as folder,
     ):
         cmd = row["command"]
-        if trace:
+        if instrument:
             output = Path(folder) / "opens"
-            cmd = reads.instrument(cmd, output)
+            cmd = reads.instrument(cmd, output, files=trace)
         start = time.monotonic()
         try:
             proc = subprocess.run(
@@ -405,9 +414,18 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None, batch=
         except subprocess.TimeoutExpired:
             status = "timeout"
         elapsed = round(time.monotonic() - start, 3)
-        if trace and status == "passed":
+        if instrument and status == "passed":
             try:
-                observed, child = reads.decode(output)
+                observed, child, network = reads.decode(output)
+                signal = "socket" if network else row["network_signal"]
+                if child and row["detect_network"] and not signal:
+                    signal = "subprocess"
+                if signal:
+                    row = dict(
+                        row,
+                        network_signal=signal,
+                        live_reason=signal if row["live_reason"] != "declared" else "declared",
+                    )
             except (OSError, ValueError):
                 status = "unconfirmed"
         length = log.seek(0, os.SEEK_END)
@@ -456,6 +474,7 @@ def run_one(repo, state_dir, name, force=False, row=None, *, reader=None, batch=
         Path(row["state"]),
         dict(
             status=status,
+            network_signal=row["network_signal"],
             batch=batch if status == "passed" and row["live_reason"] else None,
             checkout=row["checkout"],
             env_key=row["env_key"],
