@@ -49,6 +49,10 @@ The dashboard shows up to 200 findings, 20 changed paths per task and 32 session
 
 For a plain snapshot, use `--once`. It opens Findings first when scanner issues exist. Exit code 2 indicates scanner issues or a scan or plan error. A stale or failed task alone does not change that exit status. Use `somna check --worktree --json` and `somna plan --json` for complete reports.
 
+## Failure hints
+
+The run log shows an inspection hint above failed runner output. A model is optional and only enabled by an explicit command-line alias. See [local failure triage](local-model.md). A live network pass can appear as passed in the log and stale in Checks. The log records what happened. Checks describes what the next batch requires.
+
 ## Local development
 
 Set `SOMNA_TEST_UI` to the absolute path of your built dashboard and run `python -m pytest tests/test_dashboard.py` to include the native integration tests. The Rust tests run with the build command above. The live keyboard path has been exercised on Windows. Unix terminal support needs separate validation.

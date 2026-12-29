@@ -39,6 +39,8 @@ def build(output):
             "dashboard",
             "agent/__init__",
             "agent/runtime",
+            "agent/diagnosis",
+            "models/local",
             "models/__init__",
             "models/priority",
             "workspace",

@@ -11,6 +11,7 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 
 from . import tasks, workspace
+from .agent import diagnosis
 from .models.priority import breakdown, rank
 
 
@@ -26,6 +27,7 @@ def add_command(commands, interval):
     mode.add_argument(
         "--allow-run", action="store_true", help="enable confirmed checks in trusted projects"
     )
+    diagnosis.add_options(cmd)
     cmd.set_defaults(worktree=True, scope=[])
 
 
@@ -157,6 +159,8 @@ def snapshot(repo, report):
 def run_checks(args, target, previous, events):
     if not args.allow_run:
         raise ValueError("run controls disabled")
+    if not hasattr(args, "triage"):
+        args.triage = diagnosis.session(args)
     shown = {r["name"]: r["fingerprint"] for r in previous.get("responsibilities", [])}
     if not shown or (target != "*" and target not in shown):
         raise ValueError("no matching check")
@@ -188,6 +192,9 @@ def run_checks(args, target, previous, events):
             state = "reused"
         lines = result.get("output", "").splitlines()[-40:]
         info = lines or result["blocked"] or ["No output"]
+        advice = args.triage.inspect(result)
+        if advice:
+            info = [diagnosis.explain(advice), *info]
         events.put(
             (
                 "log",
@@ -350,6 +357,7 @@ def live(args, ui, pool, read):
 
 
 def execute(args):
+    args.triage = diagnosis.session(args)
     if (
         not args.ui.is_absolute()
         or not args.ui.is_file()

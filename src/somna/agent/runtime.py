@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .. import tasks, workspace
 from ..models.priority import breakdown, rank
+from . import diagnosis
 
 
 def add_command(commands, interval):
@@ -17,6 +18,7 @@ def add_command(commands, interval):
     cmd.add_argument(
         "--apply", action="store_true", help="run configured checks in a trusted checkout"
     )
+    diagnosis.add_options(cmd)
     cmd.add_argument("--watch", action="store_true", help="keep observing until interrupted")
     cmd.add_argument("--interval", type=interval, default=3, help="seconds between watch polls")
 
@@ -68,9 +70,12 @@ def display(event, as_json):
         print(event["name"], event["status"], f"{event['seconds']}s", flush=True)
         if event.get("output"):
             print(ascii(event["output"]), flush=True)
+        if event.get("triage"):
+            print(diagnosis.explain(event["triage"]), flush=True)
 
 
 def run(args, emit, sleep=time.sleep):
+    triage = diagnosis.session(args)
     repo = workspace.root(args.repo)
     identity = workspace.checkout_identity(repo)
     config = tasks.config(repo)
@@ -114,6 +119,7 @@ def run(args, emit, sleep=time.sleep):
             emit(
                 {
                     "event": "result",
+                    "triage": triage.inspect(result),
                     "name": name,
                     "status": result["status"],
                     "seconds": result["seconds"],

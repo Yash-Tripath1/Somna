@@ -8,7 +8,6 @@ import http.client
 import json
 import re
 from dataclasses import dataclass
-from time import monotonic
 
 MAX_REPLY = 16 * 1024
 TIMEOUT = 20
@@ -146,16 +145,13 @@ def decode(raw, allowed):
 def suggest(model, port, evidence):
     validate(model, port)
     body = json.dumps(payload(model, evidence)).encode()
-    start = monotonic()
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
     try:
         conn.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
         with conn.getresponse() as response:
             if response.status != 200:
                 return {"error": "http_error"}
-            result = decode(response.read(MAX_REPLY + 1), evidence.labels)
-            result["seconds"] = round(monotonic() - start, 3)
-            return result
+            return decode(response.read(MAX_REPLY + 1), evidence.labels)
     except (OSError, http.client.HTTPException):
         return {"error": "unavailable"}
     except (ValueError, TypeError, AttributeError, KeyError, IndexError, RecursionError):

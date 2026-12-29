@@ -19,6 +19,10 @@ In watch mode two consecutive polls must agree on names, fingerprints and status
 
 Each JSON line is a plan, a start or a result. Plans distinguish ready, current, blocked and already attempted checks. Results can include the runner's failing output. Review before sharing. A one-shot preview exits 0 if planning succeeds. A one-shot apply exits 2 if any check lacks a current pass at the end. Operational errors exit 1.
 
+## Failure hints
+
+The agent now adds an inspection hint to failed checks. It uses local rules by default. [Optional local model triage](local-model.md) can prioritize competing clues with an explicit per-session limit. A live service check can pass for the current batch and still need a new run next time. See [network dependencies](responsibilities.md#checks-that-depend-on-live-services).
+
 ## How a check gets priority
 
 Only runnable checks without a current pass enter the ranking. The agent adds three contributions and breaks ties alphabetically.
