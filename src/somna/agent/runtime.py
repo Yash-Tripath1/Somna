@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from .. import tasks, workspace
+from ..models import learning
 from ..models.priority import breakdown, rank
 from . import diagnosis
 
@@ -19,6 +20,9 @@ def add_command(commands, interval):
         "--apply", action="store_true", help="run configured checks in a trusted checkout"
     )
     diagnosis.add_options(cmd)
+    cmd.add_argument(
+        "--collect", action="store_true", help="save local training examples with --apply"
+    )
     cmd.add_argument("--watch", action="store_true", help="keep observing until interrupted")
     cmd.add_argument("--interval", type=interval, default=3, help="seconds between watch polls")
     cmd.add_argument(
@@ -89,6 +93,8 @@ def display(event, as_json):
 
 
 def run(args, emit, sleep=time.sleep, clock=time.monotonic):
+    if args.collect and not args.apply:
+        raise ValueError("--collect requires --apply")
     delay = args.refresh_live
     remaining = args.max_refreshes if args.max_refreshes is not None else 1
     if delay is not None and (not args.watch or not args.apply or delay < 5):
@@ -147,6 +153,8 @@ def run(args, emit, sleep=time.sleep, clock=time.monotonic):
             result = tasks.run_one(
                 repo, args.state_dir, name, row=row, reader=args.reader, batch=batch
             )
+            if args.collect:
+                learning.record(args.state_dir, row, result)
             attempted.add(name)
             tried[name] = result["fingerprint"]
             emit(

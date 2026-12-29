@@ -18,8 +18,10 @@ LIMITS = (
 def add_commands(commands):
     from . import dashboard, initialize
     from .agent import runtime
+    from .models import learning
 
     initialize.add_command(commands)
+    learning.add_command(commands)
     runtime.add_command(commands, interval)
     dashboard.add_command(commands, interval)
     tasks.add_commands(commands)
@@ -246,6 +248,10 @@ def inspect(args):
 
 
 def execute(args):
+    if args.command == "learn":
+        from .models import learning
+
+        return learning.execute(args)
     if args.command == "init":
         from . import initialize
 

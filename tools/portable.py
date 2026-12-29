@@ -42,6 +42,7 @@ def build(output):
             "agent/runtime",
             "agent/diagnosis",
             "models/local",
+            "models/learning",
             "models/__init__",
             "models/priority",
             "workspace",

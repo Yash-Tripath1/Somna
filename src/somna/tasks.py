@@ -18,6 +18,7 @@ from pathlib import Path
 from . import budget, reads, workspace
 from .core import digest
 from .discovery import Discovery
+from .models import learning
 from .monitor import cache_root, load, persist, require, selection
 
 CONFIG = "somna.toml"
@@ -539,6 +540,9 @@ def add_commands(commands):
         cmd.add_argument("names", nargs="*")
         if action == "run":
             cmd.add_argument(
+                "--collect", action="store_true", help="save required check outcomes locally"
+            )
+            cmd.add_argument(
                 "--all", action="store_true", help="select all declared responsibilities"
             )
             policy.add_argument(
@@ -564,6 +568,7 @@ def run_rows(
     reader,
     *,
     announce=False,
+    collect=False,
     audit_budget=None,
     audit_policy="oldest",
 ):
@@ -586,6 +591,8 @@ def run_rows(
             reader=reader,
             batch=batch,
         )
+        if collect and not force and action != "audit":
+            learning.record(state_dir, row, item)
         if audit_budget is not None:
             if action == "audit":
                 remaining = max(0, remaining - item["cost_seconds"])
@@ -613,6 +620,7 @@ def execute(args):
             args.force,
             args.reader,
             announce=not args.json,
+            collect=args.collect,
             audit_budget=args.audit_budget,
             audit_policy=args.audit_policy or "oldest",
         )
