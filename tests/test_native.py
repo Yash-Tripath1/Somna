@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -157,7 +158,8 @@ def test_native_watch_and_cache(project, reader, tmp_path, monkeypatch, capsys):
         else:
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(check_cli.time, "sleep", edit)
+    # subprocess.wait can also sleep on POSIX. Only advance edits on watch polls.
+    monkeypatch.setattr(check_cli, "time", SimpleNamespace(sleep=edit))
     assert main(["watch", *args, "--reader", str(reader)]) == 0
     reports = [json.loads(s) for s in capsys.readouterr().out.splitlines()]
     assert len(reports) == 3

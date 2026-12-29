@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -116,7 +117,7 @@ def test_watch(history, tmp_path, monkeypatch, capsys):
             raise KeyboardInterrupt from exc
 
     monkeypatch.setattr(check_cli, "resolve", advance)
-    monkeypatch.setattr(check_cli.time, "sleep", lambda t: None)
+    monkeypatch.setattr(check_cli, "time", SimpleNamespace(sleep=lambda t: None))
     assert main(["watch", "--repo", str(repo), "--state-dir", str(tmp_path), "--json"]) == 0
     assert [json.loads(line)["commit"] for line in capsys.readouterr().out.splitlines()] == ids[:2]
 

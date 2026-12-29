@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -193,7 +194,7 @@ def test_idle_backoff_and_same_stat_edit(repo, tmp_path, monkeypatch, capsys):
         elif len(delays) == 5:
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(check_cli.time, "sleep", step)
+    monkeypatch.setattr(check_cli, "time", SimpleNamespace(sleep=step))
     assert (
         main(
             [
@@ -228,7 +229,7 @@ def test_watcher_reports_only_changes(repo, tmp_path, capsys, monkeypatch):
         if n == 3:
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(check_cli.time, "sleep", edit)
+    monkeypatch.setattr(check_cli, "time", SimpleNamespace(sleep=edit))
     assert (
         main(["watch", "--worktree", "--json", "--repo", str(repo), "--state-dir", str(tmp_path)])
         == 0
