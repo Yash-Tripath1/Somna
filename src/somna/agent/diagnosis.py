@@ -6,6 +6,7 @@ from time import monotonic
 from ..models import local
 
 DIRECT = {
+    "TimeoutExpired": "Check the subprocess deadline and runner load before interpreting a timeout.",
     "ModuleNotFoundError": "Verify the missing package is installed in the runner's interpreter.",
     "SyntaxError": "Inspect the reported line and the preceding expression for incomplete syntax.",
     "FileNotFoundError": "Check the missing file and the runner's working directory.",

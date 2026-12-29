@@ -6,7 +6,7 @@ import pytest
 
 from somna import tasks
 from somna.cli import main
-from somna.models import learning, predictor
+from somna.models import learning, predictor, review
 from somna.monitor import persist
 from somna.sources import git
 
@@ -140,3 +140,75 @@ def test_holdout_cannot_supply_missing_training_class(example):
     output = state / "model.json"
     assert main(["learn", "--train", str(output), *args]) == 1
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("log", "expected"),
+    [
+        ("E   subprocess.TimeoutExpired: cmd", "timeout"),
+        ("ModuleNotFoundError: No module named 'private'", "dependency"),
+        ("E   AssertionError: expected a TimeoutError", "assertion"),
+        ("ConnectionRefusedError: x\nAssertionError: y", "mixed"),
+        ("def test_TimeoutError(): pass", "unknown"),
+        ("PermissionError: denied", "permission"),
+    ],
+)
+def test_clues_are_bounded(log, expected):
+    assert review.clue(dict(output=log)) == expected
+    assert review.clue(dict(output=log + "x" * 5000)) == "unknown"
+
+
+def test_review_edit_and_same_input_recovery(example, capsys):
+    repo, state, test, args = example
+    test.write_text(
+        "import unittest, pathlib\nclass T(unittest.TestCase):\n"
+        " def test_value(self): self.assertTrue(pathlib.Path('service').exists())\n"
+    )
+    assert main(["agent", "--apply", "--collect", "--json", *args]) == 2
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    entry = next(e["review"] for e in events if e["event"] == "result")
+    assert entry["clue"] == "assertion" and entry["cause"] == "unknown"
+    assert set(entry) == {"id", "clue", "cause", "followup"}
+    before = tasks.plan(repo, state)[0]
+    location = learning.path(state, before["checkout"])
+    original = location.read_bytes()
+    assert main(["learn", "--label", "bad", "environment", *args]) == 1
+    assert main(["learn", "--label", entry["id"], "pass", *args]) == 1
+    assert location.read_bytes() == original
+    assert main(["learn", "--label", entry["id"], "environment", *args]) == 0
+    assert tasks.plan(repo, state)[0]["status"] == "failed"
+    (repo / "service").touch()
+    capsys.readouterr()
+    assert main(["run", "--all", "--collect", "--json", *args]) == 0
+    retry = json.loads(capsys.readouterr().out)[0]["review"]
+    assert retry == dict(entry, cause="environment", followup="passed")
+    assert main(["learn", "--label", entry["id"], "unknown", *args]) == 0
+    rows, cases = learning.history(location)
+    assert [r[-1] for r in rows] == [1, 0] and cases[0]["cause"] == "unknown"
+
+
+def test_legacy_unknown_and_retention(example, monkeypatch, capsys):
+    repo, state, _, args = example
+    location = learning.path(state, tasks.plan(repo, state)[0]["checkout"])
+    persist(location, dict(schema=learning.SCHEMA, rows=corpus()[:2]))
+    original = location.read_bytes()
+    assert main(["learn", "--json", *args]) == 0
+    old = json.loads(capsys.readouterr().out)["reviews"][0]
+    assert old["clue"] == "legacy" and old["cause"] == "unknown"
+    assert location.read_bytes() == original
+    monkeypatch.setattr(learning, "LIMIT", 2)
+    assert main(["run", "--all", "--collect", *args]) == 2
+    rows, cases = learning.history(location)
+    assert cases[0]["id"] == old["id"]
+    assert main(["run", "--all", "--collect", *args]) == 2
+    rows, cases = learning.history(location)
+    assert cases[0]["followup"] == "failed" and cases[1]["cause"] == "unknown"
+    assert main(["learn", "--label", old["id"], "regression", *args]) == 1
+
+
+def test_corrupt_review_cannot_label_a_pass(example):
+    repo, state, _, args = example
+    location = learning.path(state, tasks.plan(repo, state)[0]["checkout"])
+    item = review.case("1234567890", "syntax")
+    persist(location, dict(schema=learning.REVIEWED, rows=corpus()[:1], cases=[item]))
+    assert main(["learn", *args]) == 1

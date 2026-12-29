@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .. import tasks, workspace
 from ..core import digest
-from ..models import learning, predictor
+from ..models import learning, predictor, review
 from ..models.priority import breakdown, rank
 from . import diagnosis
 
@@ -96,6 +96,8 @@ def display(event, as_json):
         print("Checking", event["choice"]["name"], flush=True)
     else:
         print(event["name"], event["status"], f"{event['seconds']}s", flush=True)
+        if event.get("review"):
+            print("  Review", review.describe(event["review"]))
         if event.get("output"):
             print(ascii(event["output"]), flush=True)
         if event.get("triage"):
@@ -171,6 +173,7 @@ def run(args, emit, sleep=time.sleep, clock=time.monotonic):
             emit(
                 {
                     "event": "result",
+                    **({"review": result["review"]} if "review" in result else {}),
                     "triage": triage.inspect(result),
                     "name": name,
                     "status": result["status"],

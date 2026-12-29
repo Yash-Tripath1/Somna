@@ -18,7 +18,7 @@ from pathlib import Path
 from . import budget, reads, workspace
 from .core import digest
 from .discovery import Discovery
-from .models import learning
+from .models import learning, review
 from .monitor import cache_root, load, persist, require, selection
 
 CONFIG = "somna.toml"
@@ -634,6 +634,8 @@ def execute(args):
             if running and not item["ran"] and item["status"] == "passed":
                 suffix = " (reused, no execution)"
             print(f"{item['name']}  {item['status']}{suffix}  {item['runner']}")
+            if item.get("review"):
+                print("  Review", review.describe(item["review"]))
             if item["live_reason"]:
                 print("  Live network check. Pass applies to this batch only.", item["live_reason"])
             if item["environment_changed"]:
