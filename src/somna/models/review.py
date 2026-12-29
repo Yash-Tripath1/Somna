@@ -15,7 +15,7 @@ CLUES = {
     "assertion": ("AssertionError",),
     "syntax": ("SyntaxError", "IndentationError"),
 }
-FOLLOWUPS = ("none", "passed", "failed")
+FOLLOWUPS = ("none", "passed", "failed", "restored_pass")
 
 
 def clue(result):
@@ -45,7 +45,12 @@ def validate(rows, cases):
             continue
         require(
             isinstance(item, dict)
-            and item.keys() == {"id", "clue", "cause", "followup", "match"}
+            and item.keys() - {"baseline"} == {"id", "clue", "cause", "followup", "match"}
+            and (
+                "baseline" not in item
+                or isinstance(item["baseline"], str)
+                and re.fullmatch("[0-9a-f]{64}", item["baseline"])
+            )
             and isinstance(item["id"], str)
             and re.fullmatch("[0-9a-f]{10}", item["id"])
             and item["id"] not in seen
@@ -64,25 +69,54 @@ def validate(rows, cases):
 
 def observe(cases, before, result):
     key = digest([before["name"], before["fingerprint"]])
+    prior = before.get("previous_result")
+    prior_key = digest([before["name"], prior[1]]) if prior else None
     previous = None
-    if before["status"] == "failed":
-        previous = next((c for c in reversed(cases) if c and c["match"] == key), None)
-        if previous and previous["followup"] == "none":
-            previous["followup"] = result["status"]
-        else:
-            previous = None
+    if prior and prior[0] == "failed" and result.get("fingerprint") == before["fingerprint"]:
+        last = next((c for c in reversed(cases) if c and c["match"] == prior_key), None)
+        if last and last["followup"] == "none":
+            if key == prior_key:
+                previous = last
+                previous["followup"] = result["status"]
+            elif result["status"] == "passed" and key == last.get("baseline"):
+                previous = last
+                previous["followup"] = "restored_pass"
     current = None
     if result["status"] == "failed":
         current = case(secrets.token_hex(5), clue(result), key)
+        if prior and prior[0] == "passed" and prior_key != key:
+            current["baseline"] = prior_key
+        elif previous and "baseline" in previous:
+            current["baseline"] = previous["baseline"]
     cases.append(current)
     return current or previous
 
 
-def public(item):
-    return {key: item[key] for key in ("id", "clue", "followup", "cause")}
+def public(item, history=()):
+    result = {key: item[key] for key in ("id", "clue", "followup", "cause")}
+    if item["clue"] in ("unknown", "mixed", "legacy"):
+        return result
+    # One vote per other task fingerprint. Do not let repeated retries dominate.
+    groups = {}
+    for other in history:
+        if (
+            other
+            and other["clue"] == item["clue"]
+            and other["match"] != item["match"]
+            and other["cause"] != "unknown"
+        ):
+            groups.setdefault(other["match"], set()).add(other["cause"])
+    counts = {k: sum(labels == {k} for labels in groups.values()) for k in CAUSES[:-1]}
+    if sum(counts.values()):
+        result["similar"] = counts
+    return result
 
 
 def describe(item):
     retry = item["followup"]
     suffix = "" if retry == "none" else f", same inputs later {retry}"
-    return f"{item['id']}  {item['cause']}  (clue: {item['clue']}{suffix})"
+    if retry == "restored_pass":
+        suffix = ", restoring earlier inputs passed"
+    prior = ", ".join(f"{n} {k}" for k, n in item.get("similar", {}).items() if n)
+    extra = f"  Previous reviews with this clue: {prior}" if prior else ""
+    return f"{item['id']}  {item['cause']}  (clue: {item['clue']}{suffix}){extra}"

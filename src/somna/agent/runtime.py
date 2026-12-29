@@ -83,6 +83,11 @@ def display(event, as_json):
                 print(
                     "     Failure estimate (advisory)", "out of scope" if p is None else f"{p:.1%}"
                 )
+            if "regression_estimate" in choice:
+                print(
+                    "     Reviewed regression score (advisory)",
+                    f"{choice['regression_estimate']:.1%}",
+                )
         for name, reasons in event["blocked"].items():
             print("  Waiting", name, ascii(reasons))
         if event["live"]:

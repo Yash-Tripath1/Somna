@@ -212,3 +212,83 @@ def test_corrupt_review_cannot_label_a_pass(example):
     item = review.case("1234567890", "syntax")
     persist(location, dict(schema=learning.REVIEWED, rows=corpus()[:1], cases=[item]))
     assert main(["learn", *args]) == 1
+
+
+def test_similar_clues_count_distinct_nonconflicting_reviews():
+    def labeled(key, cause):
+        return dict(review.case("1234567890", "dependency", key), cause=cause)
+
+    current = labeled("now", "unknown")
+    history = [
+        None,
+        labeled("a", "environment"),
+        labeled("a", "environment"),
+        labeled("b", "regression"),
+        labeled("b", "environment"),
+        labeled("now", "regression"),
+        labeled("c", "flaky"),
+        labeled("d", "unknown"),
+    ]
+    info = review.public(current, history)
+    assert info["similar"] == {"regression": 0, "environment": 1, "flaky": 1}
+    assert info["cause"] == "unknown" and "match" not in info
+    assert "similar" not in review.public(dict(current, clue="mixed"), history)
+
+
+@pytest.mark.parametrize("restore", [True, False])
+def test_restoration_requires_the_earlier_passing_inputs(example, restore, capsys):
+    _, _, test, args = example
+    broken = test.read_text()
+    fixed = broken.replace("self.fail('secret')", "pass")
+    command = ["run", "--all", "--collect", "--json", *args]
+    test.write_text(fixed)
+    assert main(command) == 0
+    test.write_text(broken)
+    assert main(command) == 2
+    capsys.readouterr()
+    test.write_text(fixed if restore else fixed + "# different edit\n")
+    assert main(command) == 0
+    result = json.loads(capsys.readouterr().out)[0]
+    assert "previous_result" not in result
+    if restore:
+        assert result["review"]["followup"] == "restored_pass"
+        assert result["review"]["cause"] == "unknown"
+    else:
+        assert "review" not in result
+
+
+def test_regression_filter_keeps_original_split_and_drops_duplicates():
+    cases = [None] + [
+        dict(review.case("1234567890", "assertion", "f" * 64), cause=k)
+        for k in (*review.CAUSES, "regression")
+    ]
+    rows = [[i, int(bool(c))] for i, c in enumerate(cases)]
+    assert learning.regression_split(rows, cases, 3) == ([[0, 0], [1, 1]], [])
+
+
+def test_reviewed_training_and_prediction(example, capsys):
+    repo, state, _, args = example
+    location = learning.path(state, tasks.plan(repo, state)[0]["checkout"])
+    out = state / "reviewed.json"
+    rows = corpus() * 2
+    cases = [
+        dict(review.case(f"{i:010x}", "assertion", f"{i:064x}"), cause="environment")
+        if r[-1]
+        else None
+        for i, r in enumerate(rows)
+    ]
+    persist(location, dict(schema=learning.REVIEWED, rows=rows, cases=cases))
+    assert main(["learn", "--train-regressions", str(out), *args]) == 1
+    assert not out.exists()
+    for i in [1, 3, 33]:
+        assert main(["learn", "--label", cases[i]["id"], "regression", *args]) == 0
+    capsys.readouterr()
+    assert main(["learn", "--train-regressions", str(out), "--json", *args]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["training"] == 18 and result["excluded"] == 17
+    assert result["holdout"]["examples"] == 5
+    assert set(result["holdout"]["brier"]) == {"model", "prevalence"}
+    assert main(["agent", "--predict", str(out), "--json", *args]) == 0
+    estimate = json.loads(capsys.readouterr().out)["ready"][0]
+    assert "regression_estimate" in estimate and "failure_estimate" not in estimate
+    assert tasks.plan(repo, state)[0]["status"] == "new"

@@ -293,6 +293,7 @@ def plan(
         outcomes = budget.outcomes(old, cost_key)
         plans[name] = dict(
             checkout=checkout,
+            previous_result=(old["status"], old["fingerprint"]) if old else None,
             env_key=env_key,
             env_inputs=env_inputs,
             environment_changed=old is not None and env_key != old.get("env_key"),
@@ -344,6 +345,7 @@ def public(row):
             "state",
             "upstream",
             "checkout",
+            "previous_result",
             "env_key",
             "base",
             "costs",

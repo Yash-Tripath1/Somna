@@ -8,6 +8,7 @@ from ..monitor import require
 from .learning import FEATURES, features
 
 SCHEMA = "failure-logit/1"
+REGRESSION = "reviewed-regression/1"
 REFERENCE = "isolated-ruff-file"
 
 
@@ -46,10 +47,13 @@ def evaluate(model, rows):
     require(rows, "no evaluation examples")
     prior = model["failures"] / model["examples"]
     errors = dict(model=0.0, prevalence=0.0, recent=0.0, last=0.0)
+    if model["schema"] == REGRESSION:
+        # History fields describe all failures, not reviewed regression outcomes.
+        errors = dict(model=0.0, prevalence=0.0)
     for row in rows:
         x, y = row[:-1], row[-1]
         estimates = (probability(model["weights"], x), prior, x[4], x[5] if x[3] else prior)
-        for key, p in zip(errors, estimates, strict=True):
+        for key, p in zip(errors, estimates[: len(errors)], strict=True):
             errors[key] += (p - y) ** 2
     return dict(
         examples=len(rows),
@@ -74,11 +78,15 @@ def read(path, checkout):
         raise ValueError("invalid model") from exc
     require(
         isinstance(model, dict)
-        and model.get("schema") == SCHEMA
+        and model.get("schema") in (SCHEMA, REGRESSION)
         and model.get("features") == list(FEATURES),
         "incompatible model",
     )
-    require(model.get("scope") in (checkout, REFERENCE), "model is for another checkout")
+    require(
+        model.get("scope") == checkout
+        or (model["schema"] == SCHEMA and model.get("scope") == REFERENCE),
+        "model is for another checkout",
+    )
     weights = model.get("weights")
     require(
         isinstance(weights, list)
@@ -102,4 +110,5 @@ def annotate(model, rows, choices):
         ):
             choice["failure_estimate"] = None
             continue
-        choice["failure_estimate"] = round(probability(model["weights"], features(row)), 6)
+        key = "regression_estimate" if model["schema"] == REGRESSION else "failure_estimate"
+        choice[key] = round(probability(model["weights"], features(row)), 6)

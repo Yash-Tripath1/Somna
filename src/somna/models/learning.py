@@ -81,7 +81,7 @@ def record(state_dir, before, result):
         rows.append([*features(before), int(result["status"] == "failed")])
         persist(location, dict(schema=REVIEWED, rows=rows[-LIMIT:], cases=cases[-LIMIT:]))
         if item:
-            result["review"] = review.public(item)
+            result["review"] = review.public(item, cases[-LIMIT:])
     except (OSError, ValueError) as exc:
         print(f"somna: learning data not saved: {exc}", file=sys.stderr)
 
@@ -91,6 +91,12 @@ def add_command(commands):
     action = cmd.add_mutually_exclusive_group()
     action.add_argument("--train", type=Path, metavar="FILE", help="write a new JSON model")
     action.add_argument(
+        "--train-regressions",
+        type=Path,
+        metavar="FILE",
+        help="fit reviewed regressions versus observed passes",
+    )
+    action.add_argument(
         "--label",
         nargs=2,
         metavar=("ID", "CAUSE"),
@@ -99,6 +105,18 @@ def add_command(commands):
     cmd.add_argument("--repo", type=Path, default=Path("."))
     cmd.add_argument("--state-dir", type=Path)
     cmd.add_argument("--json", action="store_true")
+
+
+def regression_split(rows, cases, split):
+    # Split first. Never use later labels to select which earlier outcomes to keep.
+    train, test, seen = [], [], set()
+    for i, (row, case) in enumerate(zip(rows, cases, strict=True)):
+        if case:
+            if case["cause"] != "regression" or not case["match"] or case["match"] in seen:
+                continue
+            seen.add(case["match"])
+        (train if i < split else test).append(row)
+    return train, test
 
 
 def execute(args):
@@ -116,13 +134,28 @@ def execute(args):
     summary = dict(samples=len(rows), failures=failures, passes=len(rows) - failures, limit=LIMIT)
     summary["reviews"] = [review.public(c) for c in reversed(cases) if c]
     summary["causes"] = {k: sum(c["cause"] == k for c in summary["reviews"]) for k in review.CAUSES}
-    if args.train:
+    output = args.train or args.train_regressions
+    if output:
         from . import predictor
 
         split = 4 * len(rows) // 5
-        model = predictor.fit(rows[:split], checkout)
-        summary.update(training=split, holdout=predictor.evaluate(model, rows[split:]))
-        predictor.save(args.train, model)
+        train, test = rows[:split], rows[split:]
+        if args.train_regressions:
+            train, test = regression_split(rows, cases, split)
+            require(
+                len(train) >= 16 and {r[-1] for r in train} == {0, 1} and test,
+                "need 16 eligible earlier observations including passes and reviewed "
+                "regressions, plus eligible holdout data",
+            )
+        model = predictor.fit(train, checkout)
+        if args.train_regressions:
+            model["schema"] = predictor.REGRESSION
+        summary.update(
+            training=len(train),
+            excluded=len(rows) - len(train) - len(test),
+            holdout=predictor.evaluate(model, test),
+        )
+        predictor.save(output, model)
     if args.json:
         print(json.dumps(summary, sort_keys=True))
     else:
@@ -132,6 +165,7 @@ def execute(args):
             show = [item] if args.label else summary["reviews"][:5]
             for entry in show:
                 print(review.describe(entry))
-        if args.train:
-            print(f"Trained on {split} examples. Later observations:", summary["holdout"])
+        if output:
+            print(f"Trained on {len(train)} examples | {summary['excluded']} excluded")
+            print("Later observations", summary["holdout"])
     return 0
