@@ -14,3 +14,4 @@ somna-replay-*/
 .coverage
 .DS_Store
 somna.pyz
+.somna-investigations.sqlite3*

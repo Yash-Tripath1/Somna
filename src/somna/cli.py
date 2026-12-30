@@ -25,6 +25,9 @@ def parser():
     from . import check_cli
 
     check_cli.add_commands(commands)
+    from .investigate import add_command
+
+    add_command(commands)
     compare = commands.add_parser("compare", help="run the frozen Git baseline study")
     compare.add_argument("project", choices=["black", "pipx"])
     compare.add_argument("--repo", type=Path, required=True)
@@ -104,6 +107,10 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
+            case "investigate":
+                from .investigate import execute
+
+                return execute(args)
             case (
                 "init"
                 | "learn"

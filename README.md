@@ -2,6 +2,24 @@
 
 **Which checks need another run?** Somna 0.20.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
+## Investigate a failure
+
+The experimental Python CLI keeps evidence across restarts. From this checkout,
+run `uv sync --locked` and then try a runner disconnect followed by a login failure.
+
+```sh
+uv run somna investigate start run1 pandas/clang
+uv run somna investigate observe run1 first-error runner-lost
+uv run somna investigate observe run1 timing over-hour
+uv run somna investigate start run2 pandas/clang
+uv run somna investigate observe run2 first-error registry-login
+uv run somna investigate --compare show run2
+```
+
+Supply only facts you observed. Each invocation records a step and exits.
+See the [investigation guide](trials/investigation/README.md) for the offline
+replay, evidence limits and latest-record comparison.
+
 ## Start in a Python project
 
 With Somna installed in the project's Python environment, run these commands in a Git checkout.
