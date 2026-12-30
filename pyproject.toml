@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["PyYAML>=6.0.2", "matplotlib>=3.9"]
+dependencies = ["PyYAML>=6.0.2", "matplotlib>=3.9", "packaging>=24.2"]
 
 [project.scripts]
 somna = "somna.cli:main"

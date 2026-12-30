@@ -28,6 +28,9 @@ def parser():
     from .investigate import add_command
 
     add_command(commands)
+    from .bot import configure
+
+    configure(commands.add_parser("bot", help="check Python dependencies and triage a failure log"))
     compare = commands.add_parser("compare", help="run the frozen Git baseline study")
     compare.add_argument("project", choices=["black", "pipx"])
     compare.add_argument("--repo", type=Path, required=True)
@@ -107,6 +110,10 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         match args.command:
+            case "bot":
+                from .bot import execute
+
+                return execute(args)
             case "investigate":
                 from .investigate import execute
 

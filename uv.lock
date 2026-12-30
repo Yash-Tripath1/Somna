@@ -892,6 +892,7 @@ version = "0.20.0"
 source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },
+    { name = "packaging" },
     { name = "pyyaml" },
 ]
 
@@ -904,6 +905,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.9" },
+    { name = "packaging", specifier = ">=24.2" },
     { name = "pyyaml", specifier = ">=6.0.2" },
 ]
 

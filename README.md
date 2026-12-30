@@ -1,5 +1,21 @@
 # Somna
 
+## Install the Python dependency bot
+
+Run these commands from the root of a Python Git repository with a local `.venv`.
+Keep the tool outside the environment it inspects.
+
+```sh
+uv tool install git+https://github.com/Yash-Tripath1/Somna.git
+somna bot
+somna bot --install
+```
+
+Somna now checks the local environment after a checkout, merge or commit. It exits
+after each check. It leaves existing Git hooks alone, never installs dependencies
+and never blocks a commit. Use `somna bot --remove` to disable the hooks.
+See the [bot guide](docs/bot.md) for the standalone version and failure logs.
+
 **Which checks need another run?** Somna 0.20.0 watches working files or commits, checks Python syntax, TOML and local Markdown links, and shows which configured tests or lint checks have gone stale.
 
 ## Investigate a failure
