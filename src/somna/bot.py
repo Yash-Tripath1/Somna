@@ -25,7 +25,11 @@ def configure(cmd):
     cmd.add_argument(
         "--dev", action="store_true", help="include dev group and requirements-dev.txt"
     )
-    cmd.add_argument("--model", help="optional llama.cpp alias for ambiguous test failures")
+    inference = cmd.add_mutually_exclusive_group()
+    inference.add_argument("--model", help="optional llama.cpp alias for ambiguous test failures")
+    inference.add_argument(
+        "--local", action="store_true", help="use on-demand Qwen for ambiguous module API failures"
+    )
     cmd.add_argument("--port", type=int, default=8080)
 
 
@@ -98,7 +102,7 @@ def import_check(root, scan, name, previous):
     return "unresolved"
 
 
-def investigate(root, scan, args):
+def investigate(root, scan, args, *, database=None, reverse=False):
     log = read(root, args.log, 1_048_576)
     failure = re.search(
         r"""ModuleNotFoundError: No module named ['"]([A-Za-z_]\w{0,100})(?:\.[\w.]+)?['"]""",
@@ -111,9 +115,9 @@ def investigate(root, scan, args):
             return
         name = failure[1]
         key = hashlib.sha256(f"{root}\0{name}".encode()).hexdigest()
-        directory = Path.home() / ".somna"
-        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with closing(sqlite3.connect(directory / "imports.sqlite3")) as db, db:
+        path = database or Path.home() / ".somna" / "imports.sqlite3"
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS observations (id INTEGER PRIMARY KEY, scope TEXT, location TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP)"
             )
@@ -126,6 +130,11 @@ def investigate(root, scan, args):
             if not recent or recent[0][0] != location:
                 db.execute("INSERT INTO observations(scope,location) VALUES (?,?)", (key, location))
         return
+    from .api_probe import probe
+
+    finding = probe(root, scan, log, enabled=args.local, database=database, reverse=reverse)
+    if finding is not None:
+        return finding
     labels = tuple(model.signals(log))
     if not labels:
         print("Unresolved. No supported Python failure in the log.")
@@ -144,6 +153,8 @@ def investigate(root, scan, args):
 
 def execute(args, archive=None):
     root = Path.cwd()
+    if args.local and not args.log:
+        raise ValueError("--local requires --log")
     if args.model and not args.log:
         raise ValueError("--model requires --log")
     if args.install or args.remove:

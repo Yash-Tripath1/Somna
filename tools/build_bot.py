@@ -29,7 +29,15 @@ def build(target):
     with ZipFile(target, "w", ZIP_DEFLATED) as archive:
         archive.writestr("__main__.py", ENTRY)
         archive.write(ROOT / "LICENSE", "LICENSE")
-        for name in ("__init__", "bot", "dependencies", "models/__init__", "models/local"):
+        for name in (
+            "__init__",
+            "bot",
+            "dependencies",
+            "api_probe",
+            "models/__init__",
+            "models/local",
+            "models/offline",
+        ):
             filename = f"somna/{name}.py"
             archive.write(ROOT / "src" / filename, filename)
         for file in package.files:
