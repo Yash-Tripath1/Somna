@@ -38,3 +38,26 @@ def test_zipapp_hook_without_site_packages(tmp_path):
     assert "example-missing>=1, missing" in result.stdout + result.stderr
     run(*cmd, "--remove")
     assert not (repo / ".git/hooks/post-merge").exists()
+
+
+def test_demo_uses_temporary_fixtures_without_weights(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "tools/build_bot.py"
+    app = tmp_path / "example.pyz"
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from pathlib import Path; from build_bot import build; "
+            "import sys; build(Path(sys.argv[1]), demo=True)",
+            str(app),
+        ],
+        cwd=script.parent,
+        check=True,
+    )
+    output = subprocess.check_output(
+        [sys.executable, "-I", "-S", str(app), "--rules"], cwd=tmp_path, text=True
+    )
+    assert "Model attempts 0" in output and "final leads matched 6/6" in output
+    assert "Runtime origin unconfirmed" in output
+    assert "selected: unresolved" in output
+    assert list(tmp_path.iterdir()) == [app]

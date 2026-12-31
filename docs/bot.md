@@ -1,5 +1,9 @@
 # Somna dependency bot
 
+For offline investigation of missing Python module attributes, see
+[on-demand Qwen and its controlled demonstration](../trials/local_llm/README.md).
+Run `somna bot --log failure.log --local` with a configured CPU runtime.
+
 From the root of your Python project, run `somna bot` for a single check.
 To enable automatic checks in this clone, run `somna bot --install`.
 Use `--dev` on both commands for the dev group and requirements-dev.txt.

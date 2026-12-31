@@ -20,14 +20,17 @@ except (ValueError, OSError, TimeoutExpired) as exc:
 """
 
 
-def build(target):
+def build(target, *, demo=False):
     package = distribution("packaging")
     licenses = [f for f in package.files or () if f.name.startswith("LICENSE")]
     if not licenses:
         raise ValueError("missing packaging license files")
     target.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(target, "w", ZIP_DEFLATED) as archive:
-        archive.writestr("__main__.py", ENTRY)
+        if demo:
+            archive.write(ROOT / "trials/local_llm/demo.py", "__main__.py")
+        else:
+            archive.writestr("__main__.py", ENTRY)
         archive.write(ROOT / "LICENSE", "LICENSE")
         for name in (
             "__init__",
@@ -47,3 +50,4 @@ def build(target):
 
 if __name__ == "__main__":
     build(ROOT / "dist" / "somna-bot.pyz")
+    build(ROOT / "dist" / "somna-llm-demo.pyz", demo=True)

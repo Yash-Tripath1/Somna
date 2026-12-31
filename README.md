@@ -20,6 +20,10 @@ See the [bot guide](docs/bot.md) for the standalone version and failure logs.
 
 ## Investigate a failure
 
+To watch Somna inspect two possible Python module origins, reject an unsupported
+model lead and recheck remembered evidence, run `uv run python trials/local_llm/demo.py --compare`.
+See [offline Qwen setup and limitations](trials/local_llm/README.md).
+
 The experimental Python CLI keeps evidence across restarts. From this checkout,
 run `uv sync --locked` and then try a runner disconnect followed by a login failure.
 
