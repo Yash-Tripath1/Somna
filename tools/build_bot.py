@@ -36,6 +36,7 @@ def build(target, *, demo=False):
             "__init__",
             "bot",
             "dependencies",
+            "intercept",
             "api_probe",
             "models/__init__",
             "models/local",

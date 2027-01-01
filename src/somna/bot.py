@@ -1,5 +1,6 @@
-"""One-shot repository bot. No package installation or execution of checked code."""
+"""One-shot repository bot. Runs a user command only after an explicit --."""
 
+import argparse
 import hashlib
 import re
 import shlex
@@ -31,6 +32,7 @@ def configure(cmd):
         "--local", action="store_true", help="use on-demand Qwen for ambiguous module API failures"
     )
     cmd.add_argument("--port", type=int, default=8080)
+    cmd.add_argument("run", nargs=argparse.REMAINDER, help="-- COMMAND [ARGS...] to monitor")
 
 
 def hooks(root, remove, dev, archive=None):
@@ -102,8 +104,9 @@ def import_check(root, scan, name, previous):
     return "unresolved"
 
 
-def investigate(root, scan, args, *, database=None, reverse=False):
-    log = read(root, args.log, 1_048_576)
+def investigate(root, scan, args, *, database=None, reverse=False, log=None):
+    if log is None:
+        log = read(root, args.log, 1_048_576)
     failure = re.search(
         r"""ModuleNotFoundError: No module named ['"]([A-Za-z_]\w{0,100})(?:\.[\w.]+)?['"]""",
         log,
@@ -153,6 +156,12 @@ def investigate(root, scan, args, *, database=None, reverse=False):
 
 def execute(args, archive=None):
     root = Path.cwd()
+    if args.run:
+        if args.run[0] != "--" or len(args.run) < 2 or args.install or args.remove or args.log:
+            raise ValueError("use bot [options] -- COMMAND [ARGS...] without hook or log options")
+        from .intercept import run
+
+        return run(root, args)
     if args.local and not args.log:
         raise ValueError("--local requires --log")
     if args.model and not args.log:
