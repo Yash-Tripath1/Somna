@@ -192,7 +192,7 @@ def inspect_frame(root, failure):
     return False
 
 
-def diagnose(root, args, log, failure):
+def diagnose(root, args, log, failure, database=None):
     from .bot import investigate
 
     print("\nSomna | command failed. Inspecting current evidence.")
@@ -205,16 +205,33 @@ def diagnose(root, args, log, failure):
     if scan.gaps:
         print("Dependency coverage incomplete:", scan.gaps[0])
     if not inspect_frame(root, failure):
-        investigate(root, scan, args, log=log)
+        investigate(root, scan, args, log=log, database=database)
 
 
 def run(root, args):
+    from . import resolutions
+
     argv = args.run[1:]
+    try:
+        ticket = resolutions.begin(root, argv)
+    except Exception:
+        ticket = None
+        print("Somna: retry memory unavailable.", file=sys.stderr)
     code, log = capture(argv)
-    if code:
-        with redirect_stdout(sys.stderr):
+    with redirect_stdout(sys.stderr):
+        try:
+            failure = identify(root, log) if code else None
+        except (OSError, ValueError):
+            failure = Failure("") if code else None
+        if ticket:
             try:
-                diagnose(root, args, log, identify(root, log))
+                resolutions.finish(ticket, root, failure, log)
+            except Exception:
+                ticket = None
+                print("Somna: retry evidence could not be recorded.")
+        if code:
+            try:
+                diagnose(root, args, log, failure, None if ticket else Path(":memory:"))
             except Exception:
                 # Diagnostic errors must never replace the child verdict.
                 print("Somna: incomplete investigation. Check local evidence and permissions.")

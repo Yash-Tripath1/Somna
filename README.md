@@ -1,5 +1,18 @@
 # Somna
 
+## Catch a failing command
+
+```sh
+somna bot -- python main.py
+somna bot -- python -m pytest -q
+```
+
+Run your usual trusted command after `--`. Somna forwards its output, keeps
+the exit status and investigates failures automatically. Make your own fix
+and repeat the same command to see what changed before it passed.
+For a [five-step demonstration](docs/bot.md#monitor-a-command), run
+`uv run python trials/interception/demo.py` from this checkout.
+
 ## Install the Python dependency bot
 
 Run these commands from the root of a Python Git repository with a local `.venv`.

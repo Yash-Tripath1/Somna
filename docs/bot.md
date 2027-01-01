@@ -1,5 +1,49 @@
 # Somna dependency bot
 
+## Monitor a command
+
+```sh
+somna bot -- python main.py
+somna bot --local -- python -m pytest -q
+```
+
+Use a trusted, noninteractive command in your project root. The bot runs
+the exact argument list once with ordinary user permissions. The child
+can change files and access the network as usual. Somna never executes
+suggested repairs, retries automatically or installs anything. Existing Git
+hooks do not intercept commands. The wrapper runs only when explicitly used.
+
+Output passes through pipes, so buffering, color and TTY behavior can change.
+Somna retains the last 64 KiB of each stream in memory for investigation,
+sends its messages to stderr and returns the child status. Signals on Unix
+map to 128 plus the signal number. Child output is displayed as supplied.
+Avoid secrets on the command line and in output.
+
+On failure Somna checks the local .venv, finds a project traceback frame,
+looks for source clues and compares the file with Git HEAD and its first
+parent when available. That environment can differ from the interpreter in
+your command. A frame from one failure can miss other failures in a test run.
+Only the existing bounded missing-API probe can wake Qwen with `--local`.
+
+Repeat the exact command after your change. The next successful run records
+observed differences between the failure and the start of the retry. A different
+failure supersedes the pending symptom. A future matching symptom recalls the
+latest recovery as a clue. Passing does not prove causation. Inputs outside the
+tracked files, large files, environment variables and test coverage can differ.
+
+Retry state lives in `~/.somna/retries.sqlite3`. It includes hashes of the
+working directory and command together, failure fingerprints, pending relative
+file paths and hashes, recovery categories and timestamps. Raw command arguments,
+source and captured output are not saved. Matching is local to this checkout.
+
+Run `uv run python trials/interception/demo.py` in the Somna checkout. Add
+`--local` for optional CPU inference. The driver changes a disposable example
+module between runs. The same command fails twice, passes, regresses and passes
+again. Every invocation starts a new bot process. Its temporary project has a
+distinct history key. These are controlled examples.
+
+## Dependency checks
+
 For offline investigation of missing Python module attributes, see
 [on-demand Qwen and its controlled demonstration](../trials/local_llm/README.md).
 Run `somna bot --log failure.log --local` with a configured CPU runtime.
